@@ -1,0 +1,12 @@
+\begin{tikzpicture}
+  \begin{axis}[
+    width=0.9\linewidth, height=6cm,
+    ylabel={Semantic Utility ↑}, x tick label style={rotate=30, anchor=east},
+    ybar=0.4pt, bar width=14pt, grid=major,
+  ]
+    \addplot coordinates {(0,0.2580) (1,0.3122) (2,0.3011) (3,0.1404) (4,0.2753) (5,0.3123) (6,0.3122) (7,0.3122)};
+    \addlegendentry{Ablation variant}
+    xtick={0, 1, 2, 3, 4, 5, 6, 7},
+    xticklabels={A1_noCSI, A2_noMPC, A3_noSaliency, A4_noDataConsistency, A5_fixedSteps, A6_rewardWeight, A7_missText, Ours},
+  \end{axis}
+\end{tikzpicture}

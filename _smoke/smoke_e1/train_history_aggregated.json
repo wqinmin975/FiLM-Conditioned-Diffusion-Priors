@@ -1,0 +1,61 @@
+{
+  "seeds": [
+    42
+  ],
+  "history": [
+    {
+      "episode": 0,
+      "reward": -4.755252207219601,
+      "reward_std": 0.0,
+      "actor_loss": -0.05890592075883205,
+      "actor_loss_std": 0.0,
+      "critic_loss": 54.466546058654785,
+      "critic_loss_std": 0.0,
+      "entropy": 16.622535705566406,
+      "entropy_std": 0.0,
+      "clip_frac": 0.6500000059604645,
+      "clip_frac_std": 0.0,
+      "mean_std_frac": 0.3678634613752365,
+      "mean_std_frac_std": 0.0,
+      "accuracy": 0.221875,
+      "accuracy_std": 0.0,
+      "recon": 0.0,
+      "recon_std": 0.0,
+      "semantic_utility": 0.15531249791383744,
+      "semantic_utility_std": 0.0,
+      "task_loss": 2.2283214807510374,
+      "task_loss_std": 0.0,
+      "recon_loss": 1.2908915162086487,
+      "recon_loss_std": 0.0,
+      "prior_loss": 0.0,
+      "prior_loss_std": 0.0
+    },
+    {
+      "episode": 1,
+      "reward": -3.66963435292244,
+      "reward_std": 0.0,
+      "actor_loss": -0.10696188285947983,
+      "actor_loss_std": 0.0,
+      "critic_loss": 11.566561222076416,
+      "critic_loss_std": 0.0,
+      "entropy": 17.789783477783203,
+      "entropy_std": 0.0,
+      "clip_frac": 0.550000011920929,
+      "clip_frac_std": 0.0,
+      "mean_std_frac": 0.36786048114299774,
+      "mean_std_frac_std": 0.0,
+      "accuracy": 0.51875,
+      "accuracy_std": 0.0,
+      "recon": 0.0,
+      "recon_std": 0.0,
+      "semantic_utility": 0.3631249964237213,
+      "semantic_utility_std": 0.0,
+      "task_loss": 1.564744782447815,
+      "task_loss_std": 0.0,
+      "recon_loss": 1.9388360977172852,
+      "recon_loss_std": 0.0,
+      "prior_loss": 0.0,
+      "prior_loss_std": 0.0
+    }
+  ]
+}

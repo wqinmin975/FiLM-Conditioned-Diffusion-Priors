@@ -1,0 +1,138 @@
+\section{Open Validation Agenda}
+\label{sec:followup}
+
+The E12 held-out campaign settles the minimal evidence standard for the main
+comparison (disjoint test split, three seeds, Holm-adjusted paired tests), and
+its outcome is negative for the conditional-diffusion receiver at this scale.
+The remaining items are the ones a TMLCN submission still needs; the
+measurement tooling for each is implemented, and each item states what is
+missing.
+\begin{enumerate}
+\item \textbf{Deploy-conditioned retrain.} Remove the oracle CSI-error
+magnitude $\|\hat h-h\|$ from the condition, fix the source of the channel
+type, SNR and Doppler at the receiver (estimate, or marginalise over a
+prior), and retrain. Report the diagnostic-conditioned and deploy-conditioned
+receivers as separate rows and repeat the Pillar-2 component sensitivity on
+the deployable condition. The null conditioning effect in E12 makes this the
+first question to answer: either the diagnostic condition is ignored by the
+trained receiver, or it is used but the zeroed condition is out of
+distribution for the FiLM layers.
+\item \textbf{Pillar-1 diagnostics.} Execute Sec.~\ref{sec:p1}: per-SNR
+decomposition of $\Delta(\theta)$, condition coverage versus null MSE, and
+leave-one-SNR-out. These results should explain why the held-out conditioning
+probe is null and why Ours leaves more null-subspace error than the
+autoencoder baselines.
+\item \textbf{Pillar-2 FiLM trajectory diagnostics.} Execute Sec.~\ref{sec:p2}:
+$\alpha_t(\mathbf c)$ per SNR, conditional null-score difference projected on
+the null subspace, condition-component sensitivity, and the controlled
+FiLM-versus-concatenation ablation. The $25$~dB collapse of Recon.\ (5-step
+reverse chain) is a natural test case for this protocol.
+\item \textbf{Pillar-3 hybrid-action coupling and equal-budget comparison.}
+Wire the policy's sampled keep mask into the forward path, then execute
+(D1)--(D3) of Sec.~\ref{sec:p3}; re-run the allocation variants (B6--B8,
+Ours) under an equal total-resource budget (D4). No allocation claim is made
+until both are done.
+\item \textbf{Baseline fairness remaining.} Replace B5 by a genuine
+one-component structural ablation; train a separately optimised no-CSI
+receiver for the same episodes as the conditioned one (B4 zeroes the condition
+at inference and is not that); bring the B3 discriminator to convergence or
+drop the row; add a latent perceptual metric (e.g.\ latent LPIPS/SSIM) and
+reconstruction visualisations with failure cases; report energy and total
+CPU-time comparisons.
+\item \textbf{Task head and auxiliary diagnostics.} Pair the text and
+telemetry labels to the image sample and report per-modality task metrics;
+the image-level task head is near chance on held-out data and remains an
+encoder-side auxiliary diagnostic (Appendix~\ref{app:aux}).
+\end{enumerate}
+
+\section{Discussion and Limitations}
+\label{sec:limitations}
+The paper is deliberately a position and framework contribution. Its analytic
+part (Pillar~1) and its diagnostic protocols (Pillars~1--3) are the durable
+content; the held-out E12 study is the evidence base, and that evidence is
+negative for the current conditional-diffusion receiver. The following
+limitations constrain any reading of the results:
+\begin{itemize}
+\item \textbf{Null conditioning and null advantage.} Zeroing the condition at
+inference changes Recon.\ by $-0.0015$ (paired $p=0.87$), and the conditioned
+receiver ties B2~SC-VAE on held-out Recon.\ and leaves more range- and
+null-subspace error than B1--B3. Either the diagnostic condition is not used
+by the trained network, or the zeroed condition is out of distribution for the
+FiLM layers; the present evidence cannot distinguish these. A
+conditional-prior benefit on the null subspace is not claimed.
+\item \textbf{Oracle and shifted condition.} The training condition appends
+the true-channel CSI-error magnitude; the channel type, SNR and Doppler are
+scenario-assigned or fixed rather than estimated. The deploy-conditioned
+retrain remains pending and is exactly the condition-shift term of
+Proposition~2.
+\item \textbf{Compute scale.} All runs are CPU-only on a single machine (200
+training episodes $\times$ 50 slots per seed); the denoiser and prior are
+small (32-d latent, two-hidden-layer MLP), and the high-SNR reconstruction
+collapse (5-step reverse chain) shows that the sampler is under-trained at
+short trajectory lengths. The results do not exclude an advantage at larger
+training budgets.
+\item \textbf{Allocator comparison.} On held-out data the allocation variants
+differ in Recon.\ and PSNR in the direction of their total resource use, but
+the differences are not significant at three seeds and the budgets are not
+equal; the policy's sampled keep mask is not consumed by the environment
+(D0). The allocator is reported as a coupling-diagnosis object, not a
+validated component, and the earlier ``no effect'' claim is withdrawn.
+\item \textbf{Pillar protocols not executed.} The per-SNR gap decomposition,
+condition coverage, leave-one-SNR-out, FiLM trajectory observables and the
+FiLM-versus-concatenation ablation are specified but not run. In particular,
+the causal claim that range--null coupling is the generalisation bottleneck,
+and the claim that FiLM learns SNR-dependent trust allocation, remain
+hypotheses.
+\item \textbf{Theoretical assumptions.} The gap bound (Proposition~2) is
+conditional on Lipschitz constants that are not verified for the trained
+network, and its approximation term is not measurable without the ideal
+conditional mean; the term-wise surrogates are plug-in proxy estimators, not
+certificates. The TV-proxy conditioning statement is relegated to
+Appendix~\ref{app:a4} and flagged as heuristic. None of the bounds is a
+numerical certificate.
+\item \textbf{Resolution and task proxy.} Images are resized to
+$32\times32\times3$, so small aerial objects are largely lost; VisDrone is
+repurposed into image-level dominant-class classification, not detection, and
+the task head is near chance on held-out data. Classification figures are
+encoder-side auxiliary diagnostics only (Appendix~\ref{app:aux}).
+\end{itemize}
+
+\textbf{Code and data availability.} The training, evaluation, ablation and
+significance-test code is maintained in the project repository referenced by
+the manuscript; the E12 per-seed CSVs, aggregate CSVs and significance output
+are reproducible from the released scripts. VisDrone2019-DET and SST-2 are
+public benchmark datasets; the telemetry backend uses a sample UAV flight-log
+CSV.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This is a position and framework paper, not a system paper. It asks three
+questions that decide whether conditional diffusion receivers for low-altitude
+wireless links can be trusted: what a conditional prior can identify on the
+never-observed null subspace and how the identifiability gap is bounded
+(Claim~1), whether FiLM conditioning implements an SNR-dependent range--null
+trust allocation (Claim~2), and how a discrete keep mask couples with
+continuous allocation ratios in hybrid-action PPO (Claim~3). For Claim~1 we
+defined the conditional identifiability gap $\Delta(\theta)$, bounded it by
+range-noise propagation, condition-distribution shift and approximation error,
+anchored the total reconstruction MSE to it, and paired each term with an
+estimable surrogate and a diagnostic protocol. For Claim~2 we specified
+trajectory observables ($\alpha_t$, $D_t$, $S_j$) and a controlled
+FiLM-versus-concatenation ablation. For Claim~3 we gave the implemented
+action-to-allocation map, analysed the discrete--continuous coupling, and
+reported a coupling diagnosis: the policy's sampled keep mask is never
+consumed by the environment, and on held-out data the allocation variants
+differ in reconstruction in the direction of their resource use without a
+significant gain at three seeds.
+
+The held-out three-seed study (E12) does not support the claims that matter
+most for the diffusion receiver: the conditioned receiver ties the SC-VAE
+baseline in reconstruction quality, leaves more range- and null-subspace error
+than the autoencoder baselines, and shows no measurable effect of zeroing the
+channel condition at inference ($\Delta\mathrm{Recon}$ $-0.0015$, $p=0.87$).
+We report these as negative results rather than as a system contribution. The
+next stage is the diagnostic agenda of Sec.~\ref{sec:followup}:
+deploy-conditioned retrain, the Pillar-1 gap decomposition, the Pillar-2
+trajectory diagnostics, and the Pillar-3 coupling diagnostics under an equal
+resource budget.

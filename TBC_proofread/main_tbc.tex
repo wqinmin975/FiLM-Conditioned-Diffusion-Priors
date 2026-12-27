@@ -1,0 +1,2067 @@
+%=====================================================================
+%  IEEE Transactions on Broadcasting (TBC) submission draft
+%  Joint Power--Bandwidth--Semantic-Rate Allocation for Viewport- and
+%  Task-Aware Panoramic Video over a TR 38.901-Parameterized Tile-Level
+%  Channel Abstraction
+%  Prepared with the IEEE Transactions LaTeX2e template (IEEEtran.cls,
+%  \documentclass[journal]{IEEEtran} % letter paper is the class default).  Compile: pdflatex main_tbc.tex (twice)
+%=====================================================================
+\documentclass[journal]{IEEEtran} % letter paper is the class default
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{bm}
+\usepackage{array}
+\usepackage{textcomp}
+\usepackage{stfloats}
+\usepackage{url}
+\usepackage{graphicx}
+\usepackage{cite}
+\usepackage[caption=false,font=normalsize,labelfont=sf,textfont=sf]{subfig}
+\hyphenation{view-port view-ports band-width semi-conduc-tor net-works}
+
+\graphicspath{{figs/}}
+
+\begin{document}
+
+\title{Joint Power--Bandwidth--Semantic-Rate Allocation for Viewport- and
+Task-Aware Panoramic Video over a TR~38.901-Parameterized Tile-Level
+Channel Abstraction}
+
+\author{Qinmin Wang, Zixin Wang, Liang Han, Peipei Li, and Jingyu Lin%
+\thanks{Manuscript received December 21, 2026.}%
+\thanks{This work was supported in part by the Research Fund Project of
+Guangdong University of Science and Technology under Grant No.\
+GKY-2025BSQDK-46.}%
+\thanks{Q. Wang is with the School of Computer Science and Artificial
+Intelligence, Guangdong University of Science and Technology, Dongguan,
+China (e-mail: wangqinmin@gdust.edu.cn; ORCID: 0009-0006-0447-0482).}%
+\thanks{P. Li is with the School of Computer Science and Artificial
+Intelligence, Guangdong University of Science and Technology, Dongguan,
+China (e-mail: lipeipei@gdust.edu.cn).}%
+\thanks{Z. Wang is with the College of Electronic and Communication
+Engineering, Tianjin Normal University, Tianjin, China (e-mail:
+396514839@qq.com; ORCID: 0009-0006-7807-3666).}%
+\thanks{L. Han is with Tianjin Normal University, Tianjin, China (e-mail:
+hanliang@tjnu.edu.cn; ORCID: 0000-0002-8281-9794).}%
+\thanks{J. Lin is with the Dongguan Xinda Fusion Innovation Research
+Institute, Dongguan, China (e-mail: linjy12@163.com; ORCID:
+0009-0000-5524-4684).}%
+\thanks{Corresponding author: Jingyu Lin.}}
+
+\markboth{IEEE Transactions on Broadcasting,~Vol.~xx, No.~x, 2026}%
+{Wang \MakeLowercase{\textit{et al.}}: Joint Power--Bandwidth--Semantic-Rate
+Allocation for Viewport- and Task-Aware Panoramic Video}
+
+\maketitle
+
+\begin{abstract}
+Using synthetic viewport and channel traces, this paper studies joint
+power--bandwidth--semantic-rate allocation for viewport- and task-aware
+panoramic video over a TR~38.901-parameterized tile-level abstraction of
+the 28~GHz UMi-StreetCanyon channel (selected parameters, not a full GSCM).
+The rate-only semantic allocator of \cite{r9} fixes bandwidth and power over
+an AWGN surrogate where the Shannon constraint never binds. Adding the
+physical layer makes each per-tile capacity constraint tight at minimum
+power, leaving a convex problem in rate and bandwidth. The closed-form rate
+has exponent $(b+1/B_i)^{-1}$, coupling bandwidth to coding efficiency and
+reducing to \cite{r9} when $bB_i\gg1$; the convex bandwidth subproblem is
+solved in a two-level dual. Under nominal mixed UMi, 57.2\,\% of the
+requested rate is clipped in the rate-weighted sense
+$\sum_i\max\{0,R_i^{\mathrm{req}}-C_i\}/\sum_iR_i^{\mathrm{req}}$. Over ten
+seeds, viewport-weighted accuracy rises from 76.0\,\% (rate-only semantic
+allocation) and 73.8\,\% (uniform allocation) to 86.4\,\%, a paired gain of
+10.5 percentage points. Removing rate clipping alone gains nothing,
+fixed-power bandwidth reallocation recovers 5.7 percentage points, and joint
+allocation recovers the remaining 4.8. At the accuracy the rate-only
+allocator reaches at $P_{\mathrm{tot}}=0.8$~W on the same sweep grid, the
+joint rule needs $\le0.1$~W (AWGN) and $\le0.05$~W (mixed UMi). The solver
+runs in 5~ms/frame on one CPU core; the results are system-level indicators
+under the flat-tile abstraction, not validated frequency-selective
+performance.
+\end{abstract}
+
+\begin{IEEEkeywords}
+3GPP TR~38.901, $360^{\circ}$ video, millimeter-wave (mmWave), resource
+allocation, semantic communication, semantic rate, task-oriented
+communication, viewport prediction, water-filling.
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Panoramic video delivers omnidirectional content whose raw rate far exceeds
+what a head-mounted display can consume, since a user observes only a small
+field of view (FoV) at any instant. Tile-based and viewport-adaptive streaming
+address this mismatch by encoding an equirectangular-projection (ERP) frame as
+a grid of independently decodable tiles and by spending most of the rate on
+the tiles that the predicted viewport will cover
+\cite{r1,r2,r3}. Semantic communication takes a different route: it
+transmits task-relevant semantics rather than pixels, and deep joint
+source--channel coding (JSCC) has demonstrated learned compression and
+protection jointly optimized end to end for images and video
+\cite{r4,r5,r6,r7,r8}.
+
+For panoramic video the ``task'' is to deliver enough information inside the
+FoV for a downstream vision model, for instance object detection or semantic
+segmentation. A recent line of work combines the two threads. The
+viewport- and task-aware semantic allocator of \cite{r9} introduces a
+task-level distortion, folds the viewport probability and a content-value
+score into one importance weight, and derives a closed-form semantic
+water-filling rule for the per-tile rate; a lightweight value head is
+fine-tuned jointly with the encoder. The mechanism is validated under a
+power-constrained AWGN proxy channel with rate-driven channel pruning.
+
+That proxy channel leaves the physical layer outside the optimization: the
+active Shannon constraint and the power--bandwidth schedule are absent from
+the problem. Under the AWGN surrogate the fading
+gain is $h_i\equiv1$ for every tile and the transmit power is normalized, so
+the Shannon inequality
+$R_i\le B_i\log_2(1+P_i|h_i|^2/(B_iN_0))$ never binds: the operating point is
+set by the rate budget alone. Three consequences follow. First, the rule may
+request rates that the link cannot deliver, and the resulting clipping is
+invisible to the allocator: in the nominal mixed-UMi setting
+($P_{\mathrm{tot}}=0.2$~W, $B_{\mathrm{tot}}=5$~MHz, $N=32$), 57.2\,\% of the
+rate requested by the original rule is clipped by capacity, a rate-weighted
+deficit, not a fraction of tiles (Table~\ref{tab:main} and Eq.~\eqref{eq:clip}).
+Second, the per-tile bandwidth is fixed at $B_{\mathrm{tot}}/N$ by
+construction, so the bandwidth dimension is never optimized even though it is
+the dimension that a multi-tile orthogonal frequency-division multiplex (OFDM)
+transmitter actually schedules. Third, conclusions drawn under AWGN need not
+survive a fading channel parameterized by TR~38.901, where the equivalent tile gains
+under that channel span 43~dB peak to peak (27.8~dB between the 10th and 90th
+percentiles, Fig.~\ref{fig:chan}), so a rule that ignores the gain effectively
+treats tiles whose capacities differ by two orders of magnitude as
+interchangeable.
+
+This paper takes up that question. We keep the semantic model of \cite{r9} (the
+exponential rate--distortion law, the viewport-weighted importance, and the
+tile-level task accuracy) and replace the AWGN surrogate by the 3GPP
+TR~38.901 UMi-StreetCanyon channel at 28~GHz, so that power, bandwidth, and
+semantic rate become coupled decision variables. In other words, the layer we
+add is the physical resource layer---the active Shannon constraint and the
+power--bandwidth schedule---rather than a refinement of the semantic scoring
+weights. The contributions are as follows.
+
+\begin{itemize}
+\item \emph{Joint formulation and exact capacity-active elimination.} We pose
+  the per-tile allocation of power, bandwidth, and semantic rate subject to
+  total power and total bandwidth budgets, a per-tile Shannon constraint, and
+  rate bounds. For $B_i>0$, the least power that supports $(R_i,B_i)$ is
+  $p_i(R_i,B_i)=(B_iN_0/g_i)(2^{R_i/B_i}-1)$; since $R_i\le C_i(P_i,B_i)$ is enforced in
+  \eqref{eq:p1}, replacing $P_i$ by $p_i$ leaves
+  the objective unchanged and can only relax the power budget, so an optimal
+  solution exists in which every per-tile capacity constraint holds with
+  equality ($P_i=p_i(R_i,B_i)$), while the aggregate power budget need not
+  be active, and $P_i$ can be eliminated exactly, leaving a problem in the
+  rate and the bandwidth only (Section~\ref{sec:joint}).
+
+\item \emph{Closed-form semantic--channel water-filling.} For fixed dual
+  variables and bandwidth, the per-tile problem is strictly convex and its
+  minimizer is obtained in closed form,
+  $\widehat R_i=\Pi_{[R^{\min},R^{\max}]}\big((b+1/B_i)^{-1}[\log_2(b\omega_ig_i/(\lambda_PN_0))]_+\big)$,
+  with box-active KKT conditions handled by the projection (Section~\ref{sec:jointB}).
+  The expression reduces to the original semantic water-filling in the wideband
+  limit $bB_i\gg1$ with $g_i\equiv1$ and $B_i=B_{\mathrm{tot}}/N$, and its
+  reciprocal exponent $(b+1/B_i)^{-1}$ is the cross-layer coupling between
+  bandwidth and semantic coding efficiency; and for fixed dual variables and
+  bandwidth the channel enters the rate subproblem only through the product
+  $\omega_i g_i$, acting as a multiplicative bias on the effective semantic
+  weight $\omega_i$ that preserves the ranking over the tested CSI estimation
+  errors ($-120$ to $-10$~dB NMSE, Fig.~\ref{fig:csi}).
+
+\item \emph{Solver with a gap against a multi-start SLSQP reference.} The bandwidth has no
+  closed form and is handled by a per-tile one-dimensional search nested in a
+  two-level dual, with warm starts across frames. Against a multi-start SLSQP
+  reference (one start from the dual solution plus up to six random starts per
+  instance) on $N=3$--$32$ tiles, the dual solution has a mean gap below
+  0.7\,\% at every tile count and reaches 3.0\,\% in the worst of 80 instances
+  (Fig.~\ref{fig:gap}); the NumPy implementation
+  solves 32 tiles in 5~ms on one CPU core, inside the 33~ms budget of 30~fps
+  streaming.
+
+\item \emph{Evaluation with a controlled attribution.} Seven schemes are scored (including a fixed-power
+  bandwidth-only control, B6, that isolates the bandwidth dimension)
+  by one delivered-rate operator, so no scheme is credited with rate the
+  channel cannot carry. Over ten seeds the joint rule improves
+  viewport-weighted accuracy by 10.5 percentage points over the original rule (95\,\%
+  $t$-interval $\pm 2.1$, positive in all ten seeds) and by 12.6 over uniform allocation in
+  the mixed UMi channel. A control scheme that removes the clipping of the
+  original rule while keeping its bandwidth uniform delivers the same rate by
+  construction, so the ``repair'' buys exactly 0.0 percentage points. Reallocating
+  bandwidth alone at fixed power (B6) recovers 5.7 of the 10.5 percentage points, and
+  the remaining 4.8 require joint power, bandwidth, and rate allocation. Thus,
+  the gain is attributable to the bandwidth dimension and to its coupling
+  with power, not to a bookkeeping correction. We also report where the gain
+  narrows (Rayleigh fading, 5.0
+  percentage points over B3, the strongest heuristic; 82.8\,\%), and two negative results: a rate floor
+  trades accuracy for fairness rather than buying it for free, and the value
+  head contributes no gain of practical size once the coding difficulty has already
+  entered the effective weight.
+\end{itemize}
+
+The rest of the paper is organized as follows.
+Section~\ref{sec:related} reviews related work.
+Section~\ref{sec:model} presents the semantic model, the TR~38.901-parameterized channel,
+and the problem formulation.
+Section~\ref{sec:joint} derives the joint allocation and analyzes its
+properties, the bandwidth search, feasibility under a rate floor, and
+complexity.
+Section~\ref{sec:exp} describes the simulation methodology and reports the
+results.
+Section~\ref{sec:disc} discusses limitations, and Section~\ref{sec:concl}
+concludes.
+
+%=====================================================================
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Viewport-Adaptive $360^{\circ}$ Video Streaming}
+
+Tile-based streaming of $360^{\circ}$ video has been studied mainly with
+quality-of-experience (QoE) objectives. 360ProbDASH \cite{r1} couples a
+visual-attention database with tile-based HTTP adaptive streaming and selects
+the bitrate of each tile under a viewport-aware quality metric. Flare
+\cite{r2} uses predicted viewports to decide which spatial regions are
+fetched and at what quality, and DRL360 \cite{r3} casts the bitrate and tile
+selection as a deep reinforcement learning problem. All three optimize a
+pixel-level quality metric (PSNR, SSIM, or a QoE score built from them)
+and assume an essentially error-free transport; none of them carries a notion
+of whether a machine consumer can complete a task on the delivered content,
+and none of them couples the decision to a wireless physical layer.
+
+\subsection{Semantic Communication for Video}
+
+Semantic communication replaces bit-accurate reconstruction by the delivery
+of task-relevant information \cite{r4,r5}. Deep JSCC \cite{r6} maps an image
+directly to channel symbols and learns the mapping jointly with a distortion
+loss; DeepWiVe \cite{r7} extends the idea to video and introduces bandwidth
+allocation across frames, and VDJSCC \cite{r8} adds content-adaptive
+variable-length coding through spatio-temporal token selection. These schemes
+are reconstruction-oriented: their loss is a pixel or feature distortion, and
+the rate allocated to a region is not weighted by the probability that a user
+looks at it. For panoramic semantic delivery, WiserVR \cite{r10} transmits
+consecutive $360^{\circ}$ frames through a semantic location graph with joint
+semantic--channel coding, RSMA-SEM \cite{r11} combines rate splitting multiple
+access with entropy-model rate control and optimizes weighted PSNR/SSIM and
+latency by deep reinforcement learning, and training-free predictors
+\cite{r12} infer gaze from semantic potential fields. The latter line
+advances the predictor; our work instead takes the viewport distribution as
+an input and asks what, and how much, to transmit once it is available.
+
+\subsection{Task-Oriented Allocation and the Channel Gap}
+
+Task-oriented transmission has incorporated personalized saliency \cite{r13},
+and system-level resource allocation for semantic communication has been
+surveyed and studied in \cite{r14}. The allocator of \cite{r9} combines a
+task-level distortion with the viewport probability into a semantic importance
+weight and solves the rate allocation in closed form. Classical water-filling
+\cite{r15,r16} solves the same mathematical structure when all
+resource--rate relations are concave and independent across subchannels; what
+distinguishes the present problem is that the per-tile rate and the per-tile
+bandwidth appear together inside the capacity term, where the capacity is a
+concave perspective function of $(P_i,B_i)$ and the power needed to carry a
+given rate is a convex perspective function of $(R_i,B_i)$; eliminating power
+exposes the latter and yields the closed form (Section~\ref{sec:joint}), so the
+water-filling structure has to be
+re-derived rather than invoked.
+
+Our point of departure is that \cite{r9} states the Shannon constraint but
+evaluates under an AWGN surrogate where it is inactive. The 3GPP TR~38.901
+channel model \cite{r17}, available in open implementations such as Sionna
+\cite{r18}, provides path loss, shadowing, cluster-level small-scale fading,
+Doppler, and blockage for the bands in which $360^{\circ}$ streaming is
+expected to run. Closest to the present work is the task-oriented bandwidth-and-power
+allocation of Liu et al.\ \cite{r23}, which allocates bandwidth and
+transmit power jointly to complete an image-classification task and
+alternates a compression-ratio enumeration with a successive-convex-approximation
+(SCA) step over the resources. The overlap is the premise that a task-driven
+objective makes bandwidth a first-class resource; the differences lie along
+three axes.
+\emph{Object:} \cite{r23} allocates across users, each transmitting one image,
+whereas here the allocation is across the tiles of a single $360^{\circ}$ frame,
+each with its own viewport probability, coding difficulty, and capacity, so
+the decision is where in the field of view to spend resources rather than
+which link to serve.
+\emph{Solution:} \cite{r23} iterates enumeration and SCA and inherits the
+stationary-point guarantee of SCA, whereas here the active capacity
+constraint is eliminated, the reduced problem is proved convex in
+$(R_i,B_i)$, and the rate is given in closed form while the bandwidth is
+obtained by a convex per-tile search solved to tolerance inside a two-level dual.
+\emph{Channel:} \cite{r23} uses a general link-level channel model, whereas
+here the tile gains follow a TR~38.901-parameterized abstraction of the
+UMi-StreetCanyon channel at 28~GHz in which, under the fixed-power uniform-bandwidth
+baseline B1, 57.2\,\% of the requested rate is capacity-clipped (rate-weighted;
+Table~\ref{tab:main} and Eq.~\eqref{eq:clip}); in the joint formulation, by contrast,
+minimum-power delivery makes every capacity constraint tight (Section~\ref{sec:jointA}).
+To our knowledge, within the specific setting of tile-level panoramic-video
+delivery over a fixed-rate JSCC interface and a TR~38.901-parameterized
+tile-level channel, a closed-form joint power--bandwidth--semantic-rate rule
+with a convexity proof and a controlled attribution against the
+channel-blind allocator has not been reported; we make no claim beyond this
+interface and channel abstraction.
+
+%=====================================================================
+\section{System Model and Problem Formulation}
+\label{sec:model}
+
+Table~\ref{tab:notation} collects the notation used throughout; a symbol is
+defined again at its first use.
+
+\begin{table}[!t]
+\footnotesize
+\renewcommand{\arraystretch}{1.05}
+\setlength{\tabcolsep}{4pt}
+\caption{Main Notation}
+\label{tab:notation}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{@{}l l@{\hspace{2pt}}l l@{}}
+\hline
+Symbol & Meaning & Symbol & Meaning\\
+\hline
+$N$, $t$, $i$ & tiles, frame, index & $b$ & coding efficiency (s/bit)\\
+$B_i$, $P_i$ & bandwidth (Hz), power (W) & $c_i$ & coding difficulty\\
+$R_i$ & semantic rate (bit/s) & $v_\phi(z_i)$ & value-head score\\
+$C_i$ & Shannon capacity (bit/s) & $\theta_{i,t}$ & importance weight\\
+$g_i$ & tile equivalent gain & $\omega_{i,t}$ & $\theta_{i,t}c_i$, effective weight\\
+$p_i(R_i,B_i)$ & power to carry $R_i$ & $\alpha$ & blend coefficient\\
+$w_{i,t}$ & normalized viewport weight & $\lambda_P,\lambda_B$ & prices (W$^{-1}$, Hz$^{-1}$)\\
+$R^{\min},R^{\max}$ & rate bounds (bit/s) & $\beta_i$ & blockage indicator\\
+$R_i^{\mathrm{del}}$ & $\min\{R_i,C_i(P_i,B_i)\}$ & $\mathrm{acc}_{\mathrm{FoV}}$ & viewport-weighted accuracy\\
+$\log_2$, $\ln$ & base-2, natural logarithms & $N_0$ & noise PSD (W/Hz)\\
+$d_i$ (m) & tile--transmitter distance & $\sigma$ (dB), $Z_i$ & shadowing, $\mathcal{N}(0,1)$ RV\\
+$f_{\mathrm{fps}}$ & frame rate (fps) & $v$, $\tau_{\mathrm{DS}}$ & speed (m/s), delay spread (ns)\\
+\hline
+\end{tabular}\\[2pt]
+{\scriptsize Also used: $L$ cluster count, $\pi_\ell$ normalized cluster power,
+$\lambda_c$ carrier wavelength (m), $B_{\mathrm{tot}}$, $P_{\mathrm{tot}}$ total
+bandwidth (Hz) and power (W), $M$ calibration points, $\eta$ viewport-weight blending.}
+\end{table}
+
+\subsection{Tile-Level Semantic Model}
+\label{sec:modelA}
+
+We retain the tile-based representation of the original formulation. Each ERP
+frame at discrete time $t$ is partitioned into $N$ tiles indexed by
+$i\in\{1,\dots,N\}$, and tile $i$ is encoded and delivered at semantic rate
+$R_i$ (bit/s). The task accuracy attained on tile $i$ after reconstruction is
+described by the exponential rate--distortion law
+\begin{equation}
+a_i(R_i)=1-c_i\,2^{-bR_i},\qquad 0<c_i\le 1,\quad b>0,
+\label{eq:rd}
+\end{equation}
+where $c_i$ measures the intrinsic coding difficulty of the content carried
+by tile $i$ and $b$ (s/bit; a bit is dimensionless, so $[b]=\mathrm{s}$) is the
+efficiency of the semantic encoder. Rather
+than fixing $(b,c_i)$ by hand, we identify them from measurement: $b$ is
+fitted by least squares over $M$ measured rate--accuracy operating points of
+the encoder, after which each $c_i$ is recovered from its own operating
+point, and the residual of this calibration is reported in
+Table~\ref{tab:cfg}. Eq.~\eqref{eq:rd} is therefore an empirical surrogate
+anchored to a measured encoder characteristic rather than an assumed analytic
+form, and every allocation result below inherits that anchor. Since
+$0<c_i\le1$, the zero-rate accuracy is $a_i(0)=1-c_i$ and is not forced
+to zero; in the calibration $c_i$ is recovered per tile from its own
+measured operating point and spans $0.2$--$0.9$, so $a_i(0)$ lies between
+$0.1$ and $0.8$.
+
+\emph{The semantic--physical interface.} Eq.~\eqref{eq:rd} measures accuracy
+against a semantic rate $R_i$ in bit/s, and \eqref{eq:cap} below bounds the
+same $R_i$ by a physical capacity in bit/s; equating the two presumes that one
+bit of semantic description is carried by one bit of physical payload. This
+holds when the channel-input symbols directly carry the latent representation
+of a fixed-rate deep JSCC encoder \cite{r6,r7,r9} and no entropy coder sits
+between the latent and the modulator, so that the source-to-channel rate
+coincides with the rate at which the channel is asked to deliver. It does not
+hold for variable-length semantic codecs such as VDJSCC \cite{r8}, where the
+number of transmitted symbols depends on the content, and the rate is known
+only after decoding; there the physical constraint would bound an expected
+rather than an instantaneous rate. We adopt the fixed-rate interface
+deliberately, for two reasons: it keeps $R_i$ a per-tile decision variable
+that can be compared with $C_i$, and it keeps the comparison with the
+allocator of \cite{r9} (which is defined on the same interface) on equal
+terms. Adapting the allocator to a variable-length interface is recorded as a
+limitation in Section~\ref{sec:disc}.
+
+The importance of tile $i$ at frame $t$ is factored as
+\begin{equation}
+\theta_{i,t}=w_{i,t}\big[\alpha+(1-\alpha)\,v_\phi(z_i)\big],
+\label{eq:theta}
+\end{equation}
+where $w_{i,t}\ge0$ is the normalized viewport weight of tile $i$, obtained by
+normalizing the predicted tile-in-viewport probabilities from a sliding-window
+head-motion predictor so that $\sum_i w_{i,t}=1$, $\alpha\in[0,1]$ is the blend
+coefficient, $z_i$ denotes the content descriptor of tile $i$, and
+$v_\phi(\cdot)\in[0,1]$ is a lightweight value head scoring content
+informativeness. In the main experiments the same predicted $w_{i,t}$
+drives the allocation and scores \eqref{eq:accfov}, so the reported
+accuracy is conditional on the predictor's output and excludes the loss
+incurred when the realized viewport differs from the prediction; the
+degradation under imperfect prediction is quantified separately by the
+weight-blending and stale-prediction experiments of
+Section~\ref{sec:expG}, and evaluation against a held-out ground-truth
+viewport trace belongs to Section~\ref{sec:route}. Two modeling choices
+deserve emphasis, because they
+determine what the allocator can and cannot exploit.
+
+First, $v_\phi$ enters multiplicatively and separably instead of re-weighting
+the whole tile set, so that the two mechanisms remain individually switchable
+and can be ablated (Section~\ref{sec:expH}). Second, and this is the point a purely semantic treatment misses, the product
+\begin{equation}
+\omega_{i,t}=\theta_{i,t}\,c_i
+\label{eq:omega}
+\end{equation}
+is the quantity that actually enters the allocator, and its two factors carry
+different physical meanings: $\theta_{i,t}$ answers \emph{whether} tile $i$
+is worth spending resources on, whereas $c_i$ answers \emph{how expensive} it
+is to make tile $i$ accurate. Since $c_i$ varies by a factor of several
+across the content of a frame ($0.2$--$0.9$ in our calibration), any scheme
+that optimizes over $\theta$ alone, or over the channel alone, systematically
+misprices one of the two. In the sequel we drop the frame index $t$ from
+$\omega_{i,t}$ whenever the frame is clear from context.
+
+The quantity reported throughout the evaluation is the viewport-weighted
+accuracy
+\begin{equation}
+\begin{aligned}
+\mathrm{acc}_{\mathrm{FoV}}(t)&=
+\frac{\sum_{i=1}^{N}w_{i,t}\,a_i\big(R_i^{\mathrm{del}}(t)\big)}
+{\sum_{i=1}^{N}w_{i,t}},\\
+R_i^{\mathrm{del}}(t)&=\min\big\{R_i(t),\,C_i(P_i(t),B_i(t))\big\}.
+\end{aligned}
+\label{eq:accfov}
+\end{equation}
+The denominator is identically one under the normalization
+$\sum_iw_{i,t}=1$ and is retained so that the definition also holds for
+unnormalized weights. That is, each tile enters with the weight $w_{i,t}$ of
+the viewport model and with the accuracy that the link can actually deliver at the assigned
+$(P_i,B_i,R_i)$, not the rate that the allocator requested.
+
+\emph{Optimization objective versus reported metric.} The allocator
+minimizes $\sum_i\omega_i2^{-bR_i}$ in \eqref{eq:p1}, equivalently
+maximizing $\sum_i\theta_i a_i(R_i)$ over the \emph{requested} rates up
+to the constant $\sum_i\theta_i$; thus $\theta_i$ is the allocation
+priority and the value head $v_\phi$ enters only through $\theta_i$. The
+reported quantity \eqref{eq:accfov} is instead
+$\sum_iw_ia_i(R_i^{\mathrm{del}})/\sum_iw_i$: it uses the viewport weight
+$w_i$ rather than $\theta_i$ and the delivered rate $R_i^{\mathrm{del}}$
+rather than $R_i$ so that all seven schemes are scored on the same
+footing. For the joint rule, \eqref{eq:p1} enforces capacity inside the
+optimization and hence $R_i^{\mathrm{del}}=R_i$; for baselines that do
+not, the scoring operator caps over-requested rates. Because $v_\phi$
+does not enter the weighting of \eqref{eq:accfov}, its ablation in
+Section~\ref{sec:expH} isolates the effect of the priority term alone.
+
+\subsection{TR~38.901-Parameterized Tile-Level Channel and the Rate Constraint}
+\label{sec:modelB}
+
+This paper does not run a full 3GPP TR~38.901 geometry-based stochastic
+channel model (GSCM) trace \cite{r17,r18}; it uses what we call a
+TR~38.901-parameterized tile-level abstraction at 28~GHz in the UMi-StreetCanyon
+scenario, and we state which components it keeps and which it omits. The
+qualifier ``parameterized'' is deliberate: the model inherits tabulated
+scenario parameters from TR~38.901 rather than claiming standard-level GSCM
+conformance. Specifically, it draws selected tabulated values from
+Table~7.4.1-1 of \cite{r17}---$f_c=28$~GHz, the LOS/NLOS shadowing
+standard deviations $\sigma_{\mathrm{LOS}}/\sigma_{\mathrm{NLOS}}$, and
+the LOS/NLOS state probabilities---and combines them with the explicit
+simulation parameters of Table~\ref{tab:cfg}. It is not a
+GSCM-conformant channel trace, and no standard-conformance claim is made.
+\emph{Kept:} the UMi-StreetCanyon scenario and the tabulated parameters of
+TR~38.901 (Table~7.4.1-1 of \cite{r17}); the free-space factor of the path
+loss; the log-normal shadowing with the tabulated standard deviation $\sigma$
+for the LOS and NLOS states; an $L=8$ cluster power-delay profile with delay
+spread $\tau_{\mathrm{DS}}=30$~ns; per-cluster Doppler; and two-state
+blockage. \emph{Omitted:} the TR~38.901 UMi path-loss formula itself (which
+adds a distance-dependent log term to the free-space factor); the
+cluster-level angular structure (azimuths of departure and arrival, cluster
+angles, ray offsets); the spatial correlation of shadowing and of small-scale
+fading across tiles; and the wideband and subcarrier structure inside a tile,
+the tile being treated as frequency-flat. For each tile we therefore form a
+tile-level equivalent gain
+\begin{equation}
+\begin{aligned}
+g_i={}&\Big(\frac{\lambda_c}{4\pi d_i}\Big)^{2}10^{-\frac{\sigma Z_i}{10}}\\
+&\times\Big|\sum_{\ell=1}^{L}\sqrt{\pi_\ell}\,e^{j2\pi f_{d,\ell}t_k}e^{j\varphi_{i,\ell}}\Big|^{2}\beta_i,
+\end{aligned}
+\label{eq:gain}
+\end{equation}
+in which the first factor is the path loss at carrier wavelength
+$\lambda_c=c_0/f_c$, the second the log-normal shadowing with
+$Z_i\sim\mathcal{N}(0,1)$ and $\sigma$ taken from Table~7.4.1-1 of
+TR~38.901 for the LOS and NLOS states, and the third a small-scale sum over
+$L=8$ clusters. The cluster powers follow an exponential power-delay
+profile with delay spread $\tau_{\mathrm{DS}}=30$~ns,
+\begin{equation}
+\pi_\ell=\frac{e^{-\tau_\ell/\tau_{\mathrm{DS}}}}{\sum_{\ell'=1}^{L}e^{-\tau_{\ell'}/\tau_{\mathrm{DS}}}},
+\qquad \tau_\ell=(\ell-1)\tau_{\mathrm{DS}},
+\label{eq:pdp}
+\end{equation}
+so the delay spread sets both the power profile and the cluster delays
+$\tau_\ell$. Each cluster carries its own Doppler shift
+$f_{d,\ell}=f_d\cos\vartheta_{i,\ell}$ with $f_d=vf_c/c_0$, where $t_k=k/f_{\mathrm{fps}}$
+($k=0,1,\dots$) is the sampling instant of frame $k$ and the azimuth of
+arrival $\vartheta_{i,\ell}$ is drawn uniformly on $[0,2\pi)$ per tile and
+cluster, and a phase $\varphi_{i,\ell}$ drawn uniformly per tile and cluster
+that absorbs the carrier phase $2\pi f_c\tau_\ell$. The excess delay does not
+add a resolvable frequency tap inside a tile: over the 156~kHz subband of
+one tile the residual phase is $2\pi B_i\tau_\ell<0.21$ rad even for the last
+cluster ($\tau_8=\tau_{\max}=210$~ns), so the tile is treated as frequency-flat and the
+delay spread enters through the power-delay profile \eqref{eq:pdp} and the per-cluster Doppler. This
+subband is the uniform split $B_{\mathrm{tot}}/N=5\,\mathrm{MHz}/32$, not a
+3GPP PRB grid; because the residual phase scales linearly with $B_i$, the
+frequency-flat boundary is $2\pi B_i\tau_{\max}\ll1$, i.e.\ $B_i\lesssim0.16$~MHz
+under the 0.21~rad criterion at $\tau_{\max}=210$~ns. Because the uniform
+split gives $B_i=B_{\mathrm{tot}}/N$, this criterion depends on the tile
+count: at $B_{\mathrm{tot}}=5$~MHz it requires
+$N\gtrsim B_{\mathrm{tot}}/(0.16\,\mathrm{MHz})\approx31$, which the nominal
+$N=32$ uniform split satisfies. In \eqref{eq:p1}, however, $B_i$ is a decision
+variable and this $0.16$~MHz boundary is not imposed as a constraint, so an
+optimized $B_i$ can exceed it; smaller $N$ or a larger $B_{\mathrm{tot}}$ puts
+even the uniform split beyond it. The distribution of optimized $B_i$ and the
+fraction of assignments beyond this boundary are not reported here; consequently,
+the numerical results for the joint rule do not establish frequency-flat validity
+for $B_i>0.16$~MHz and are to be read as system-level indicators of the flat-tile
+abstraction, with physical validation requiring a delay-resolved intra-tile channel
+model (Section~\ref{sec:disc}). The small-scale sum is normalized to unit sample mean over all tile-frame samples
+before multiplying by $\beta_i$, so that the small-scale factor is unbiased; $g_i$
+itself retains path loss, shadowing, and blockage.
+Finally, $\beta_i\in\{1,10^{-2}\}$ is a two-state Markov blockage indicator
+with a 15\,\% steady-state probability of being in the blocked ($-20$~dB)
+state. Because $\beta_i\ge10^{-2}$ and the path-loss and shadowing factors
+are positive, $g_i>0$ for every tile in every frame, so $p_i(R_i,B_i)$ in
+\eqref{eq:power} is finite; a full outage state $\beta_i=0$ would
+require excluding the affected tile from the rate floor and is outside
+the feasibility model of Section~\ref{sec:modelC}. The state evolves between consecutive frames rather than being sampled
+independently, so blocked intervals persist across frames; the transition
+probabilities, and hence the blockage correlation time, are not separately
+swept in this study. The per-tile draws of
+$(\vartheta_{i,\ell},\varphi_{i,\ell})$ make the small-scale terms mutually
+independent across tiles, which is a tile-level abstraction of inter-tile gain dispersion: it discards inter-tile correlation but preserves the quantity
+that drives allocation, namely the spread of $g_i$. In a physical array,
+neighboring tiles see partially correlated angles, shadowing, and blockage,
+so independent draws can over- or under-estimate the gain of a tile relative
+to its neighbors and thereby perturb the priority ordering in
+\eqref{eq:closed}. We regard this as an inherent trade-off of the tile-level
+abstraction: it isolates the effect of gain dispersion without committing to
+an antenna geometry, and incorporating a specified spatial correlation model
+is a natural extension once a particular array deployment is fixed.
+Fig.~\ref{fig:chan} shows the resulting distribution: under the AWGN
+surrogate of the original formulation the gains are degenerate, whereas under
+the UMi model they span about 43~dB across tiles.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig01_channel_cdf.pdf}
+\caption{Empirical CDF of the tile-level equivalent channel gain
+$10\log_{10}g_i$ for four models. AWGN (vertical line) and a static
+single-tap Rayleigh model are shown for reference; the UMi-LOS and UMi-NLOS
+curves are generated from \eqref{eq:gain} with $N=32$ tiles and 30 frames
+per realization.}
+\label{fig:chan}
+\end{figure}
+
+With $N_0$ the noise power spectral density and $B_i$ the bandwidth assigned
+to tile $i$, the Shannon constraint is
+\begin{equation}
+R_i\le C_i(P_i,B_i)=B_i\log_2\Big(1+\frac{P_i g_i}{B_iN_0}\Big).
+\label{eq:cap}
+\end{equation}
+This is the constraint that the original formulation states but never
+activates, and the difference is not benign. Under its AWGN surrogate
+$g_i\equiv1$ for every $i$, so $C_i$ exceeds every $R_i$ of interest, the
+constraint is inactive, and the power--bandwidth--rate coupling disappears
+from the problem altogether. Under \eqref{eq:gain}, at the uniform power--bandwidth split, 57.2\,\% of B1's requested rate is
+capacity-clipped (rate-weighted; Table~\ref{tab:main} and Eq.~\eqref{eq:clip}), and the
+three resource dimensions become genuinely coupled.
+
+\subsection{Problem Formulation}
+\label{sec:modelC}
+
+Writing $\mathbf{R}=[R_i]$, $\mathbf{P}=[P_i]$ and $\mathbf{B}=[B_i]$, the
+joint allocation is
+\begin{equation}
+\begin{aligned}
+\min_{\mathbf{R},\mathbf{P},\mathbf{B}}\;\;
+& \sum_{i=1}^{N}\omega_{i,t}\,2^{-bR_i}\\
+\text{s.t.}\;\;
+& \sum_{i}P_i\le P_{\mathrm{tot}},\;\;\sum_{i}B_i\le B_{\mathrm{tot}},\\
+& R_i\le C_i(P_i,B_i),\\
+& R^{\min}\le R_i\le R^{\max},\;\;P_i,B_i\ge 0.
+\end{aligned}
+\label{eq:p1}
+\end{equation}
+Because $a_i$ is concave and increasing in $R_i$, maximizing the
+$\theta$-weighted accuracy $\sum_i\theta_i a_i(R_i)$ over the requested
+rates is equivalent to minimizing the weighted distortion in
+\eqref{eq:p1}, the two differing only by the constant $\sum_i\theta_i$.
+This is the allocator's objective; the reported metric \eqref{eq:accfov}
+uses $w_i$ and $R_i^{\mathrm{del}}$ instead, as distinguished explicitly in
+Section~\ref{sec:modelA}. Problem \eqref{eq:p1} is already convex in
+$(\mathbf{R},\mathbf{P},\mathbf{B})$: the capacity
+$C_i(P_i,B_i)=B_i\log_2(1+P_ig_i/(B_iN_0))$ is the perspective of the concave
+function $x\mapsto\log_2(1+x)$ and is therefore jointly concave in
+$(P_i,B_i)$, so the constraint $R_i\le C_i(P_i,B_i)$ defines a convex set,
+while the objective is convex and the budgets are linear. Eliminating $P_i$
+in Section~\ref{sec:joint} does not create convexity; rather, it maps the
+capacity constraint to the power function
+$p_i(R_i,B_i)=\frac{N_0}{g_i}B_i(2^{R_i/B_i}-1)=B_i f(R_i/B_i)$ with
+$f(x)=\frac{N_0}{g_i}(2^x-1)$ convex on $x\ge0$, the perspective of $f$,
+which is jointly convex in $(R_i,B_i)$ for $B_i>0$ and yields the
+closed-form rule below.
+
+\emph{Feasibility.} The reduction and the capacity-active property below
+presuppose that \eqref{eq:p1} is feasible, which for $R^{\min}>0$ requires
+that the power needed to honor the floor can be paid at some bandwidth
+allocation,
+\begin{equation}
+\begin{aligned}
+&\min_{\mathbf{B}\ge\mathbf{0},\;\sum_iB_i\le B_{\mathrm{tot}}}
+\sum_{i}\frac{B_iN_0}{g_i}\big(2^{R^{\min}/B_i}-1\big)\le P_{\mathrm{tot}},
+\end{aligned}
+\label{eq:feas}
+\end{equation}
+This condition holds in particular if the equal split $B_i=B_{\mathrm{tot}}/N$ already satisfies it.
+Condition \eqref{eq:feas} is an assumption on the operating point, not a
+property of the solver. When it fails, no allocation can satisfy every tile's
+floor; Section~\ref{sec:jointD} states the greedy rule used in that regime and
+Section~\ref{sec:expF} quantifies its cost. With $R^{\min}=0$ the condition
+holds trivially.
+
+%=====================================================================
+\section{Joint Power--Bandwidth--Semantic-Rate Allocation}
+\label{sec:joint}
+
+\subsection{Capacity-Active Reduction}
+\label{sec:jointA}
+
+Assume that \eqref{eq:feas} holds, so that \eqref{eq:p1} is feasible. For
+$B_i>0$ and $g_i>0$, $C_i(P_i,B_i)$ is strictly increasing in $P_i$, so
+$R_i\le C_i(P_i,B_i)$ is equivalent to
+$P_i\ge (B_iN_0/g_i)(2^{R_i/B_i}-1)$. Replacing $P_i$ by this minimum feasible
+power leaves the objective of \eqref{eq:p1} unchanged and can only relax
+$\sum_iP_i\le P_{\mathrm{tot}}$; hence an optimal solution exists in which
+every per-tile capacity constraint holds with equality,
+$P_i=p_i(R_i,B_i)$, and $P_i$ can be eliminated exactly. Here ``tight''
+denotes the per-tile equality, not the aggregate budget:
+$\sum_iP_i=P_{\mathrm{tot}}$ need not hold, for instance when $R^{\max}$
+caps high-priority tiles.
+Here $R_i\le C_i(P_i,B_i)$ is a hard constraint of \eqref{eq:p1} rather than a
+post-hoc cap: for $B_i>0$ and $g_i>0$, every feasible $(R_i,P_i,B_i)$ satisfies
+$p_i(R_i,B_i)\le P_i$, so replacing $P_i$ by $p_i(R_i,B_i)$ leaves
+$\sum_i\omega_i2^{-bR_i}$ unchanged and can only relax $\sum_iP_i\le
+P_{\mathrm{tot}}$; the operator $R_i^{\mathrm{del}}=\min\{R_i,C_i\}$ in
+\eqref{eq:accfov} applies to schemes that do not enforce \eqref{eq:cap} inside
+the allocation. Eliminating $P_i$ gives
+\begin{equation}
+P_i=\frac{B_iN_0}{g_i}\Big(2^{R_i/B_i}-1\Big).
+\label{eq:power}
+\end{equation}
+Substituting \eqref{eq:power} into \eqref{eq:p1} leaves an optimization over
+$(\mathbf{R},\mathbf{B})$ alone, with the power budget becoming a nonlinear
+coupling constraint. The elimination is exact, no approximation is
+introduced, and it is what allows the semantic and physical layers to be
+handled by a single water-filling rule below. This minimum-power argument
+does not require $R_i$ to be interior to its box: at $R_i=R^{\max}$ the
+back-solved $P_i=p_i(R^{\max},B_i)$ is still the least power that delivers
+$R^{\max}$ over $B_i$, so the capacity constraint remains tight on boundary
+tiles. What does change there is the optimality condition: the closed form
+\eqref{eq:closed} is the interior stationarity condition and is replaced by
+the box projection \eqref{eq:cliprate}, as detailed in
+Section~\ref{sec:jointB}.
+
+\emph{The reduced problem is convex.} For $B_i>0$, the per-tile power
+$p_i(R_i,B_i)=\frac{N_0}{g_i}B_i\,(2^{R_i/B_i}-1)$ is the perspective of the
+convex function $R\mapsto\frac{N_0}{g_i}(2^{R}-1)$ and is therefore jointly
+convex in $(R_i,B_i)$; the objective $\sum_i\omega_i2^{-bR_i}$ is convex in
+$\mathbf{R}$; the budget and box constraints are linear. Hence \eqref{eq:p1} is
+convex in $(\mathbf{R},\mathbf{P},\mathbf{B})$ to begin with, because $C_i$ is
+jointly concave, and after the substitution it is a convex problem in
+$(\mathbf{R},\mathbf{B})$ through the convex perspective $p_i(R_i,B_i)$, which
+is what makes the closed-form optimality condition \eqref{eq:closed} available.
+Slater's condition \cite{r22} in its refined form---strict feasibility of the
+nonlinear power constraint and nonstrict satisfaction of the linear budget
+and box constraints---holds whenever \eqref{eq:feas} is satisfied with strict
+inequality at a point with $B_i>0$ and a nonempty rate box
+($R^{\min}\le R^{\max}$), so strong duality obtains and the dual approach of
+Section~\ref{sec:jointC} is not a lifting of a nonconvex problem: in exact
+arithmetic it returns the global optimum, and the only error is numerical.
+
+\subsection{Closed-Form Semantic--Channel Water-Filling}
+\label{sec:jointB}
+
+Associating $\lambda_P\ge 0$ with the power budget and $\lambda_B\ge 0$ with
+the bandwidth budget, the Lagrangian of the reduced problem is
+\begin{equation}
+\begin{aligned}
+\mathcal{L}={}&\sum_{i}\omega_i2^{-bR_i}\\
+&+\lambda_P\Big[\sum_{i}\frac{B_iN_0}{g_i}\big(2^{R_i/B_i}-1\big)-P_{\mathrm{tot}}\Big]\\
+&+\lambda_B\Big[\sum_{i}B_i-B_{\mathrm{tot}}\Big],
+\end{aligned}
+\label{eq:lagr}
+\end{equation}
+and, for fixed $(\lambda_P,\lambda_B,B_i)$, stationarity with respect to
+$R_i$ requires
+\begin{equation}
+-b\ln 2\,\omega_i2^{-bR_i}+\lambda_P\frac{N_0\ln 2}{g_i}2^{R_i/B_i}=0.
+\label{eq:foc}
+\end{equation}
+Solving \eqref{eq:foc} for $R_i$ gives the closed form
+\begin{equation}
+R_i^{\star}=\frac{1}{b+1/B_i}
+\max\Big\{0,\;\log_2\frac{b\,\omega_i\,g_i}{\lambda_PN_0}\Big\},
+\label{eq:closed}
+\end{equation}
+with $P_i^{\star}$ recovered from \eqref{eq:power}. Equation \eqref{eq:closed}
+is the interior optimality condition, valid when
+$R^{\min}<R_i^{\star}<R^{\max}$; on either bound the exact rate is the box
+projection \eqref{eq:cliprate} and $P_i$ is back-solved from \eqref{eq:power}.
+Throughout the paper
+$\log_2$ denotes the base-2 logarithm (matching the semantic and physical
+rates in bit/s) and $\ln$ the natural logarithm, so the log base in
+\eqref{eq:closed} is fixed and the factor $\ln2$ in \eqref{eq:foc} is
+consistent. For fixed
+$(\lambda_P,B_i)$ the per-tile objective in \eqref{eq:lagr} is the sum of a
+convex decreasing and a convex increasing function of $R_i$, hence strictly
+convex, so \eqref{eq:closed} is the \emph{exact} per-tile optimum and not a
+linearization; on the closed box $[R^{\min},R^{\max}]$ the minimizer is
+therefore unique, which is why the three regimes below are exhaustive.
+
+\emph{Bounds and the KKT structure.} When the box $[R^{\min},R^{\max}]$ is
+present, \eqref{eq:closed} is the stationary point of the inner problem and
+the exact per-tile minimizer is its projection,
+\begin{equation}
+\widehat R_i(B_i)=\big[R_i^{\star}(B_i)\big]_{R^{\min}}^{R^{\max}},
+\label{eq:cliprate}
+\end{equation}
+with $P_i$ recovered from \eqref{eq:power} at $\widehat R_i$, equivalently
+$\widehat R_i(B_i)=\Pi_{[R^{\min},R^{\max}]}\big((b+1/B_i)^{-1}[\log_2(b\omega_ig_i/(\lambda_PN_0))]_+\big)$.
+With $\partial\mathcal L/\partial R_i$ given by \eqref{eq:foc}, the three
+regimes read $\partial\mathcal L/\partial R_i=0$ (interior),
+$\partial\mathcal L/\partial R_i\le0$ at $R^{\max}$ (upper-box multiplier
+$-\partial\mathcal L/\partial R_i\ge0$), and
+$\partial\mathcal L/\partial R_i\ge0$ at $R^{\min}$ (lower-box multiplier
+$\partial\mathcal L/\partial R_i\ge0$), while
+$P_i=p_i(\widehat R_i,B_i)$ keeps \eqref{eq:cap} tight in all three regimes.
+Three regimes exhaust the possibilities. (i) Interior: the stationarity condition \eqref{eq:foc}
+holds with equality, $\lambda_P$ is the common marginal price of a bit, and
+\eqref{eq:closed} applies verbatim. (ii) Upper bound: $R_i=R^{\max}$;
+\eqref{eq:foc} holds as an inequality, the tile receives more power than its
+own marginal value justifies, and the surplus is priced at $\lambda_P$ but not
+recovered, because lowering $R_i$ would violate the service cap. (iii) Lower
+bound: $R_i=R^{\min}$, the tile is held above its unconstrained optimum and
+its power $p_i(R^{\min},B_i)$ is the unavoidable cost of the floor. The dual
+function remains the exact inner minimum in all three regimes because the
+minimization over the box is performed exactly before dualization; only the
+box constraints are handled tile-wise instead of through multipliers, and
+$\lambda_P$ is still updated by bisection on
+$\sum_i p_i(\widehat R_i(B_i),B_i)=P_{\mathrm{tot}}$. The statement
+``capacity tight and closed form exact'' therefore refers to regime (i); on
+boundary tiles the capacity constraint stays tight by back-solving $P_i$, but
+\eqref{eq:closed} is replaced by the bound. At the nominal operating point the three regimes are all
+populated (shares rounded, hence the 0.1-point overshoot): 59.9\,\% of
+tile-frames are interior, 6.4\,\% sit at $R^{\max}$ (consuming 11.4\,\% of
+the power), and 33.8\,\% sit at $R_i=0$, i.e.\ are
+switched off because their channel or their weight does not justify the
+energy.
+
+\emph{Relation to classical water-filling.} Eqs.~\eqref{eq:p1}--\eqref{eq:power}
+also reveal what is classical and what is new. Consider the same problem with
+the distortion $\omega_i2^{-bR_i}$ replaced by the linear utility $-\beta R_i$,
+which is the first-order expansion of \eqref{eq:rd} at small distortion. The
+per-tile condition $\beta\,\partial R_i/\partial P_i=\lambda_P$, with
+$\partial R_i/\partial P_i=1/(\ln2\,(P_i+B_iN_0/g_i))$, gives
+\begin{equation}
+P_i=\Big[\nu-\frac{B_iN_0}{g_i}\Big]_{+},\qquad \nu=\frac{\beta}{\lambda_P\ln2},
+\label{eq:wf}
+\end{equation}
+which is the classical water-filling solution for a set of parallel Gaussian
+subchannels of bandwidth $B_i$ and gain $g_i$ \cite{r15,r16}. Eq.~\eqref{eq:wf}
+is recovered for fixed $B_i$ by replacing the exponential distortion with a
+linear utility, so the proposed rule is the semantic counterpart of
+parallel-channel water-filling: the level $\nu$ becomes the closed form \eqref{eq:closed}, the
+noise-to-gain ratio $B_iN_0/g_i$ becomes the multiplicative bias on
+$\omega_i$, and the extra factor $(b+1/B_i)^{-1}$ is exactly where the
+semantic rate--distortion law departs from a linear utility. In the linear
+case $B_i$ enters \eqref{eq:wf} only as a given noise term; here it enters
+both there and in the exponent, which is why bandwidth becomes a decision
+variable rather than a parameter.
+
+\emph{Limiting behavior in $b$.} Two limits of \eqref{eq:closed} delimit
+where joint allocation pays. As $b\to\infty$ (an efficient encoder),
+$(b+1/B_i)^{-1}\to1/b$ and
+$R_i^{\star}\approx b^{-1}\log_2(b\omega_ig_i/(\lambda_PN_0))$: the bandwidth
+disappears from the rate law and survives only as a cost inside the budget,
+so the bandwidth dimension devalues and the rule degenerates toward a
+channel-aware power allocation. As $b\to0$, $(b+1/B_i)^{-1}\to B_i$ and
+$R_i^{\star}\approx B_i\log_2(b\omega_ig_i/(\lambda_PN_0))$ becomes linear in
+the bandwidth: the rate is bandwidth-limited, and who receives bandwidth is
+what matters. The prediction is directional: moving to large $b$ devalues the bandwidth
+dimension, because the rate becomes nearly independent of $B_i$; moving to
+small $b$ transfers the problem to the bandwidth-limited regime, where the
+closed form is linear in $B_i$. The first effect shrinks the margin; the
+second does not undo it, but at small $b$ the distortion $c_i2^{-bR}$
+varies slowly over the feasible rates, so every scheme is compressed into a
+narrow accuracy band and the measurable margin shrinks from that side as
+well. The two ends are therefore lost for different reasons, and both are
+checked directly in Section~\ref{sec:expR} and Fig.~\ref{fig:bb}.
+
+Three properties of \eqref{eq:closed} matter, and together they form the
+technical core of this work.
+
+\emph{It reduces to the original rule in the wideband limit.} Setting
+$g_i\equiv1$ and $B_i=B_{\mathrm{tot}}/N$ reduces \eqref{eq:closed} to
+$R_i^{\star}=(b+N/B_{\mathrm{tot}})^{-1}[\log_2(b\omega_i/(\lambda_PN_0))]_{+}$,
+where the prefactor $(b+N/B_{\mathrm{tot}})^{-1}$ is common to all tiles. Only
+when $bB_i\gg1$ (i.e.\ $1/B_i\ll b$) does this prefactor approach $1/b$;
+absorbing the constant $N_0$ into $\lambda_P$ then yields
+$R_i^{\star}=b^{-1}[\log_2(b\omega_i/\lambda_P)]_{+}$, the semantic
+water-filling rule of \cite{r9}. At the nominal operating point
+$bB_i=0.3125$, the prefactor is only $0.238/b$, so the two rules do not
+coincide at finite bandwidth: the difference comes both from the additional
+degrees of freedom $(g_i,B_i)$ and from the power constraint being active
+here, whereas \cite{r9} optimizes under a rate budget with the Shannon
+constraint inactive. The measured gain of B5 over B1 is therefore
+attributable to joint power--bandwidth--rate allocation under an active
+physical-layer constraint, not to the special-case structure of \eqref{eq:closed} alone.
+
+\emph{The reciprocal exponent is the cross-layer coupling.} The factor
+$(b+1/B_i)^{-1}$ shows that bandwidth and semantic coding efficiency are
+substitutes on the margin: a tile that already enjoys a wide band derives
+less additional accuracy from a marginal increment of priority, because its
+per-bit channel cost is already low. This is the mechanism a bandwidth-blind
+allocator cannot represent, and it is what distinguishes \eqref{eq:closed}
+from concatenating a semantic water-filling step with a separate power
+water-filling step.
+
+\emph{The channel enters as a multiplicative bias.} Since $g_i$ appears only
+through the ratio $b\omega_ig_i/(\lambda_PN_0)$, the channel acts as a
+per-tile multiplicative bias on the effective weight $\omega_i$: a 3~dB loss
+is exactly equivalent to halving $\omega_i$. This exchange rate is what makes
+the allocation robust to channel state information (CSI) error, and it is
+verified numerically in Fig.~\ref{fig:csi}.
+
+\emph{A remark on units.} Eq.~\eqref{eq:closed} adds $b$ to $1/B_i$ and takes
+the logarithm of $b\omega_ig_i/(\lambda_PN_0)$, so the dimensions must close.
+In \eqref{eq:rd} the rate is measured in bit/s and a bit is dimensionless, so
+$b$ has the dimension of time: the entry $b=2$~s/Mbit of
+Table~\ref{tab:cfg} is $2\times10^{-6}$~s when rates are expressed in bit/s.
+The multiplier $\lambda_P$ is the derivative of the dimensionless distortion
+$\sum_i\omega_i2^{-bR_i}$ with respect to power, hence
+$[\lambda_P]=\mathrm{W}^{-1}$, and $[\lambda_B]=\mathrm{Hz}^{-1}$. With
+$[N_0]=\mathrm{W/Hz}$ the argument of the logarithm is dimensionless,
+\begin{equation}
+\frac{[b]\,[\omega_i]\,[g_i]}{[\lambda_P]\,[N_0]}
+=\frac{\mathrm{s}}{\mathrm{W}^{-1}\cdot\mathrm{W/Hz}}=1,
+\label{eq:units}
+\end{equation}
+and the denominator $b+1/B_i$ adds two times. Equivalently, both sides of
+\eqref{eq:foc} are in seconds. The cancellation is therefore an identity, not
+a convention, and two consequences follow. First, no reference bandwidth has
+to be fixed by hand: $B_i$ enters \eqref{eq:closed} only through the ratio of
+$1/B_i$ to $b$, i.e.\ as the number of channel uses per second relative to
+the doubling time $1/b$ of the distortion. Second, the problem
+\eqref{eq:p1} is homogeneous of degree one in $\boldsymbol{\omega}$: a common
+rescaling $\omega_i\mapsto\kappa\omega_i$ shifts the argument of the
+logarithm by $\log_2\kappa$, which the bisection on $\lambda_P$ absorbs, so
+the allocation depends on the relative weights only. This is why runs whose
+total weight $\sum_i\omega_i$ differs across content are comparable without
+renormalization, and why the same homogeneity argument applies to the original
+formulation, in which $b$ played the same role.
+
+\subsection{Bandwidth Search and Dual Update}
+\label{sec:jointC}
+
+No closed form exists for $B_i$, because $B_i$ appears both in the prefactor
+of the power cost and inside the exponent $2^{R_i/B_i}$. We therefore treat
+the bandwidth dimension by a per-tile scalar minimization embedded in the
+dual:
+\begin{equation}
+\begin{aligned}
+&\varphi_i(B_i;\lambda_P,\lambda_B)=\\
+&\min_{R_i\in[R^{\min},R^{\max}]}
+\big[\omega_i2^{-bR_i}+\lambda_P\,p_i(R_i,B_i)\big]+\lambda_BB_i,
+\end{aligned}
+\label{eq:phi}
+\end{equation}
+where $p_i(R_i,B_i)$ is the power in \eqref{eq:power} and the inner minimum
+over $R_i$ is the projected closed form \eqref{eq:cliprate}. The inner problem
+over $B_i$ is convex by the following property, so its scalar search has no
+spurious local minima.
+
+\emph{Proposition 1 (tile-level convexity).} For every $\lambda_P,\lambda_B\ge0$
+and every $g_i,\omega_i>0$, the function $\varphi_i(B;\lambda_P,\lambda_B)$ of
+\eqref{eq:phi} is convex in $B$ on $(0,\infty)$.
+
+\emph{Proof.} Write $\kappa_i=\lambda_PN_0/g_i$, $\Lambda=\log_2(b\omega_ig_i/(\lambda_PN_0))$
+and $x=R/B$. The inner objective $\omega_i2^{-bR}+\kappa_iB(2^{R/B}-1)$ is strictly
+convex in $R$ for fixed $B$, so its minimizer over the box is unique and equals
+$\widehat R(B)=\mathrm{clip}(R^{\star}(B),R^{\min},R^{\max})$ with
+$R^{\star}(B)=B\,\Lambda/(1+bB)$ from \eqref{eq:closed} (the case $\Lambda\le0$ gives
+$\widehat R=R^{\min}$; when in addition $R^{\min}=0$, $\widehat R=0$ and
+$\varphi_i\equiv\omega_i+\lambda_BB$ is affine in $B$, which is convex).
+The map $B\mapsto\widehat R(B)$ is continuous and piecewise differentiable,
+and $\varphi_i$ is the minimum over the compact box of a jointly continuous
+function, hence differentiable wherever $\widehat R$ is unique. By the
+envelope theorem,
+\begin{equation*}
+\varphi_i'(B)=\kappa_i\,h\big(x(B)\big)+\lambda_B,\qquad
+h(x)=2^{x}(1-x\ln2)-1,
+\end{equation*}
+with $x(B)=\widehat R(B)/B$. Three cases exhaust $(0,\infty)$:
+(i) interior, where $\Lambda>0$ and $x(B)=\Lambda/(1+bB)$, with $dx/dB=-b\Lambda/(1+bB)^2\le0$;
+(ii) lower clamp, where $x(B)=R^{\min}/B$;
+(iii) upper clamp, where $x(B)=R^{\max}/B$.
+In cases (ii)--(iii) the derivative $dx/dB$ equals $-R^{\min}/B^2$ or
+$-R^{\max}/B^2$, again nonpositive, so $x(B)$ is continuous and
+nonincreasing on all of $(0,\infty)$: at a junction such as
+$\Lambda/(1+bB)=R^{\min}/B$ the two expressions coincide. Since
+$h'(x)=-2^{x}(\ln2)^{2}x<0$, $h$ is strictly decreasing, so $h(x(B))$ is
+nondecreasing and continuous in $B$; adding the constant $\lambda_B$,
+$\varphi_i'(B)$ is continuous and nondecreasing. A continuous function with
+nondecreasing derivative is convex. $\square$
+
+Convexity, rather than a numerically observed unimodality, is therefore what
+justifies golden-section search on $\varphi_i$.
+Each tile is minimized on a fixed 20-point geometric bracket spanning four
+decades of $B$, followed by golden-section refinement; a minimizer outside the
+bracket is detected by comparing the end slopes and mapped to the boundary.
+As an independent check, $\varphi_i$ was evaluated on a 600-point grid for
+3000 random instances of $(\omega_i,g_i,\lambda_P,\lambda_B)$ spanning
+$\omega_i\in[0.04,0.9]$, $g_i\in[10^{-13},10^{-8}]$ and six decades of
+$\lambda_P$ and seven of $\lambda_B$: the discrete slopes were nondecreasing
+in every instance (largest relative decrease $6\times10^{-10}$, i.e.\ round
+off), and no instance showed more than one interior local minimum.
+$\lambda_B$ is then located by bisection on $\sum_iB_i=B_{\mathrm{tot}}$,
+nested inside the bisection on $\lambda_P$ that enforces
+$\sum_iP_i=P_{\mathrm{tot}}$. Ten outer and eight inner iterations suffice,
+and the multipliers are warm-started from the previous frame, so that a frame
+is solved in a single pass rather than from a cold start.
+
+Given Proposition 1 and the convexity of the reduced problem
+(Section~\ref{sec:jointA}), the dual is exact in exact arithmetic; what
+remains is its numerical accuracy, which we measure rather than assume.
+For $N\in\{3,4,6,8,12,16,24,32\}$ and ten independent
+TR~38.901 instances per $N$, the dual solution is compared with the best
+feasible point found by a multi-start SLSQP search over $(\mathbf{B},\mathbf{R})$:
+one start from the dual solution plus six random Dirichlet starts for
+$N\le12$ and three for $N>12$, each accepted only if it converges with the
+budget constraints satisfied to $10^{-3}$. Every feasible point is an upper
+bound on the optimum, so the relative gap
+$(F_{\mathrm{dual}}-F_{\mathrm{ref}})/F_{\mathrm{ref}}$ is itself an upper
+bound on the true suboptimality. Fig.~\ref{fig:gap} reports the result: the
+mean gap lies between 0.14\,\% and 0.65\,\% at every $N$, and the worst of
+the 80 instances is 3.0\,\% ($N=4$); at the operating point $N=32$ the mean
+gap is 0.24\,\% and the worst 0.64\,\%. In 34 of the 80 instances the gap is
+below 0.05\,\%, i.e.\ the reference matched the dual to within its tolerance,
+and in one instance ($N=3$) the dual was better by $9\times10^{-6}$\,\%, a
+round-off; gaps are therefore averaged without truncation, and truncating
+the single negative value at zero changes no reported mean by more than
+$10^{-4}$ percentage points. The reference is a best-of-starts upper bound on the
+optimum, not a certified global minimizer, which is why the comparison is
+reported as a distribution over instances rather than as a single number.
+The reported mean is the average of the per-instance relative gaps over the
+80 instances, including those with boundary-active tiles, rather than a ratio
+of aggregated objectives; including the dual solution among the SLSQP starts
+ensures that the reference covers a neighborhood of the dual point, but we
+do not claim a KKT-residual certificate for the SLSQP reference itself.
+The dual is run here in a tightened, cold-started configuration (25 outer and
+12 inner iterations, 40 bandwidth grid points) whose single-frame cost is
+22~ms at $N=32$, against 5~ms for the operational, warm-started setting of
+Section~\ref{sec:expI}; the extra iterations buy the certificate, not the
+answer. The measured gap is thus an implementation margin (finite bisection iterations, grid and golden-section tolerances), not an intrinsic duality
+gap, and it shrinks as the iteration budget grows at the cost stated above.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig11_optimality_gap.pdf}
+\caption{Measured optimality gap of the dual solution against the best
+feasible point of a multi-start SLSQP reference (one start from the dual
+solution plus up to six random starts), over ten TR~38.901 instances per
+tile count $N$: mean (circles) and worst instance (squares). Gaps are
+averaged without truncation; one of the 80 values is negative
+($-9\times10^{-6}$\,\%, round-off).}
+\label{fig:gap}
+\end{figure}
+
+\emph{Complexity.} One frame costs $O(Nn_Bn_{\mathrm{dual}})$ with $n_B=20$
+grid points, two nested bisections and a closed-form inner solve, all
+vectorized over tiles. A NumPy implementation on a single CPU core solves
+$N=32$ tiles in 5.0~ms, well within the 33~ms budget of 30~fps panoramic
+streaming, and scales to $N=72$ in 6.4~ms (Section~\ref{sec:expI}). The cost
+is dominated by the dual iterations rather than by $N$, so the curve is
+sublinear beyond $N=32$.
+
+\subsection{Feasibility Under a Non-Zero Lower Bound}
+\label{sec:jointD}
+
+When $R^{\min}>0$, the aggregate power implied by \eqref{eq:power} at
+$\mathbf{R}=R^{\min}\mathbf{1}$ may exceed $P_{\mathrm{tot}}$, in which case
+\eqref{eq:p1} is infeasible and no allocation can honor the floor for every
+tile. Rather than scaling all lower bounds down uniformly, which starves every
+tile simultaneously, we sort tiles by $\omega_{i,t}$ in decreasing order,
+retain $R_i\ge R^{\min}$ for as long as the remaining power budget permits,
+and set $R_i=0$ for the remainder. The rule is greedy and it is deliberately
+reported as such: Section~\ref{sec:expF} shows that it degrades the
+viewport-weighted accuracy, so the floor behaves as an efficiency--fairness
+knob rather than as a free improvement.
+
+
+%=====================================================================
+\section{Simulation Methodology and Results}
+\label{sec:exp}
+
+Table~\ref{tab:base} (Section~\ref{sec:expB}) defines all seven schemes, including B0,
+B1, B6, and B3 (the strongest heuristic under Rayleigh and AWGN), before any
+accuracy result is reported.
+
+\subsection{Configuration}
+\label{sec:expA}
+
+\begin{table}[!t]
+\footnotesize
+\renewcommand{\arraystretch}{1.06}
+\setlength{\tabcolsep}{4pt}
+\caption{Simulation Parameters}
+\label{tab:cfg}
+\centering
+\begin{tabular}{p{0.40\columnwidth}p{0.52\columnwidth}}
+\hline
+Parameter & Value\\
+\hline
+Carrier / scenario & 28~GHz, TR~38.901 UMi\\
+LOS / NLOS state & mixed, and each state separately\\
+Clusters / delay spread & 8 / 30~ns\\
+Blockage & Markov, $-20$~dB, 15\,\% duty\\
+Tiles per frame & $N=32$ ($4\times8$ ERP grid)\\
+Viewport FoV & $110^{\circ}\times90^{\circ}$\\
+Frame rate & 30~fps\\
+Total bandwidth & $B_{\mathrm{tot}}=5$~MHz\\
+Total power & $P_{\mathrm{tot}}=0.2$~W\\
+User speed & $v=3$~km/h (nominal; swept, Section~\ref{sec:expF})\\
+Noise PSD & $N_0=-167$~dBm/Hz\\
+Rate bounds & 0 to 2~Mbit/s (floor swept, Section~\ref{sec:expF})\\
+Rate--distortion slope & $b=2$~s/Mbit, $M=9$ points\\
+Calibration residual & 0.011 accuracy (RMSE)\\
+Viewport weighting & $\alpha=0.3$\\
+Frames / seeds & 30 / 10\\
+Reported interval & mean $\pm$ 95\,\% $t$-interval over seeds\\
+\hline
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:cfg} lists the parameters. The bandwidth and power budgets
+are chosen so that capacity and demand are matched rather than trivially
+slack or infeasible. At the uniform split ($P_{\mathrm{tot}}/N=6.25$~mW and
+$B_{\mathrm{tot}}/N=156.25$~kHz) the per-tile capacity across the ten UMi
+scenes has median 0.54~Mbit/s (10th--90th percentile 0.01--1.60~Mbit/s): the
+cap $R^{\max}=2$~Mbit/s lies above the capacity of 99\,\% of tiles. Delivering
+$R^{\max}$ over a 156~kHz tile would require 12.8~bit/s/Hz, i.e.\ an SNR of
+38.5~dB, which is about 28~dB above the median SNR of 10~dB seen at the
+uniform split; the budget supports $R^{\max}$ only on the best 1\,\% of
+tiles. Capacity is therefore active rather than slack for a large
+fraction of tiles, while the budget is not so small that the problem
+degenerates to a single-tile allocation. The viewport follows an
+Ornstein--Uhlenbeck process with saccade jumps (the kinematics of the PVS-HM
+head-motion dataset \cite{r20}, as used in \cite{r9}); a measured head-motion trace can be
+substituted without changing any other block. Here ``synthetic'' refers to
+this kinematic viewport process and to the tile-level channel realizations,
+whereas the rate--accuracy law \eqref{eq:rd} is anchored to measured encoder
+operating points; results below are therefore system-level indicators for
+synthetic traces and should not be read as measured head-and-eye or
+standard-conformant GSCM performance. All results in this section are
+produced by the same script with the same seeds, channel realizations, and
+viewport realizations, so that comparing two schemes varies only the
+allocation rule; the reported 5.0~ms solve time measures the solver alone
+and excludes channel generation, viewport prediction, and encoding. As
+stated in Section~\ref{sec:modelA}, the main comparison uses the predicted
+$w_{i,t}$ both to allocate and to score \eqref{eq:accfov}, so it is
+conditional on the predictor output and omits ground-truth viewport
+prediction loss. Every number below is reproducible by a single command.
+The simulator, the solver, the calibration
+routine and the experiment driver form one self-contained Python package;
+the package and the raw result files behind every figure and table will be
+deposited in a public repository upon publication.
+
+\subsection{Baselines and the Fairness of the Comparison}
+\label{sec:expB}
+
+\begin{table}[!t]
+\footnotesize
+\renewcommand{\arraystretch}{1.06}
+\setlength{\tabcolsep}{4pt}
+\caption{Compared Schemes. ``Equal'' is the uniform split $P_{\mathrm{tot}}/N$
+or $B_{\mathrm{tot}}/N$. Capacity column: \emph{clipped} = capacity not
+modeled in the allocation, enters only through the common scoring operator
+$\min\{R_i,C_i\}$; \emph{enforced} = power is back-solved against capacity;
+\emph{tight} = capacity constraint active inside the optimization.}
+\label{tab:base}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}l l c c c c@{}}
+\hline
+ & Scheme & $P_i$ & $B_i$ & $R_i$ target & Capacity\\
+\hline
+B0 & uniform & equal & equal & equal & clipped\\
+B1 & semantic WF & equal & equal & semantic WF & clipped\\
+B2 & physical WF & physical WF & equal & equal & clipped\\
+B3 & proportional & $\propto\omega_ig_i$ & $\propto\omega_ig_i$ & $C_i$, capped & enforced\\
+B4 & rate-aware & back-solved & equal & as B1 & enforced\\
+B6 & fixed power & equal & optimized & $\min\{R^{\max},C_i\}$ & enforced\\
+B5 & joint (ours) & optimized & optimized & optimized & tight\\
+\hline
+\end{tabular}
+\end{table}
+
+Hereafter, ``best heuristic'' refers to B3 (proportional), the strongest heuristic
+in the Rayleigh and AWGN rows.
+
+Table~\ref{tab:base} lists the seven schemes. One methodological decision
+underlies all accuracy numbers below and deserves to be stated before any of
+them is read. Every scheme is scored with the same delivered-rate operator
+$R_i^{\mathrm{del}}=\min\{R_i^{\mathrm{req}},C_i(P_i,B_i)\}$, so a scheme
+cannot gain by over-requesting rate, and no scheme is credited with a rate
+the channel cannot carry. B1 is intentionally left un-clipped at the
+allocation stage: it requests what the original rule prescribes and lets the
+channel, not our bookkeeping, penalize it. This prevents the comparison from
+being an artifact of how we post-process the baselines, and it makes the
+deficit of B1 measurable through
+\begin{equation}
+\Delta_{\mathrm{clip}}=
+\frac{\sum_i\max\big\{0,R_i^{\mathrm{req}}-C_i\big\}}{\sum_iR_i^{\mathrm{req}}},
+\label{eq:clip}
+\end{equation}
+which we report alongside accuracy for every scheme. B4 is the diagnostic
+control: it clips the rate target of B1 at the capacity of the uniform split,
+back-solves the power, and keeps the bandwidth uniform.
+Section~\ref{sec:expD} shows that the back-solved power is feasible without
+rescaling, so B4 delivers exactly the rates that the scoring operator assigns
+to B1; the B4--B5 contrast therefore isolates the bandwidth dimension.
+
+B6 is the complementary control: it fixes the power at the uniform split and
+optimizes only bandwidth and rate, $R_i=\min\{R^{\max},C_i(P_{\mathrm{tot}}/N,B_i)\}$,
+by the same per-tile dual search as B5 with the power price removed. B4 fixes
+the bandwidth and lets power adjust; B6 fixes the power and lets bandwidth
+adjust; together they lock the two dimensions separately.
+
+\emph{On learned baselines.} The comparison uses optimization and heuristic
+schemes only. Learned schedulers for video streaming and semantic allocation,
+e.g.\ DRL360 \cite{r3} and the DRL controller of \cite{r11}, are trained
+against their own objective, encoder, and channel generator, and no public
+checkpoint evaluated on a comparable tile-level semantic interface exists
+that we could reproduce without retraining; retraining them on our simulator
+would change the object of comparison from allocation rules to training
+budgets. We therefore compare against the strongest optimization baselines
+available on the same interface and leave a trained PPO/DPG allocator with
+the same state and action space to future work.
+
+\subsection{Where the Gain of the Joint Rule Comes From}
+\label{sec:expD}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.86\textwidth]{fig09_clipgap_worst.pdf}
+\caption{Left: effective-rate gap $\Delta_{\mathrm{clip}}$, i.e.\ the
+fraction of requested rate that the Shannon capacity cannot carry. Right:
+task accuracy of the worst tile inside the viewport. B1 carries a large
+clipping gap, yet B4, which removes it, has the same accuracy. B6, which
+reallocates bandwidth at fixed power, already lifts the worst tile
+(39.4\,\% against 37.2\,\%), and B5, which also shapes power and rate, lifts
+it further to 43.2\,\%.}
+\label{fig:clip}
+\end{figure*}
+
+Before reading the full table it is worth isolating where the difference
+between B1 and B5 comes from. The natural explanation is that B1 requests
+rates the channel cannot carry. A 57.2\,\% clipping gap is a large number,
+and it is tempting to conclude that B5 wins simply by removing it. The
+control B4 shows that this explanation is empty, and it does so by
+construction rather than by measurement. B4 clips the rate target of B1 at
+the capacity of the uniform split,
+$R_i^{\mathrm{B4}}=\min\{R_i^{\mathrm{req}},C_i(P_{\mathrm{tot}}/N,B_{\mathrm{tot}}/N)\}$,
+and back-solves the power. The clipped target is feasible without rescaling,
+tile by tile, by monotonicity of the inverse of $C_i$: with
+$B=B_{\mathrm{tot}}/N$, $p_i(R,B)\le P_{\mathrm{tot}}/N$ if and only if
+$R\le C_i(P_{\mathrm{tot}}/N,B)$, and $R_i^{\mathrm{B4}}$ is by definition
+the smaller of $R_i^{\mathrm{req}}$ and that capacity. Each tile therefore
+needs at most an equal share of the budget,
+$p_i(R_i^{\mathrm{B4}},B_{\mathrm{tot}}/N)\le P_{\mathrm{tot}}/N$, and
+each clipped tile needs exactly $P_{\mathrm{tot}}/N$, so the sum
+$\sum_ip_i(R_i^{\mathrm{B4}},B_{\mathrm{tot}}/N)$ cannot exceed
+$P_{\mathrm{tot}}$; the scale factor from the bisection therefore returns one.
+The rate B4 delivers is thus, tile by tile, the rate that the scoring operator $\min\{R_i^{\mathrm{req}},C_i\}$
+assigns to B1: the two coincide to within $2\times10^{-9}$~bit/s in every
+frame of our runs. The tie between B1 and B4 is a theorem about the
+delivered-rate operator, not a measurement, and repairing the nominal-rate
+error is worth exactly nothing.
+
+Since an identity cannot explain a difference, the attribution is structural,
+and it is more favorable to the earlier design than it first appears. The
+rule of \cite{r9} is the exact semantic-layer solution for its stated
+interface, in which power is normalized and bandwidth is held at the uniform
+split; it does not claim to allocate bandwidth, and within that interface it
+is not improved by clipping repair. What it leaves on the table is the
+bandwidth dimension: B4 keeps that dimension channel-blind, and it cannot
+recover a single point of accuracy because it delivers the same rate as B1 by
+construction. The attribution therefore rests on the contrast between B4 and B5,
+whose delivered rates differ: only when $B_i$ becomes a decision variable
+does the 10.5-point difference materialize.
+
+The table contains a mirror image of this argument that is easy to miss. B2
+is the classical physical-layer answer (water-filling power across tiles at fixed, uniform bandwidth and a uniform rate target), and it lands within
+0.4 percentage points of B0 in every row (73.8, 79.4, 66.4, 72.4, 79.1\,\% against 73.8,
+79.8, 66.4, 72.7, 79.1\,\% for B0), i.e.\ it is indistinguishable from doing
+nothing. The reason is the same in both directions: with a uniform rate
+request every tile asks for the same rate, so the extra capacity that power
+water-filling creates on strong tiles cannot be converted into a higher
+delivered rate there, and the deep-fade tiles remain clipped as before. B4
+optimizes neither bandwidth nor rate profile; B2 optimizes power but keeps
+the rate profile flat; neither moves accuracy, whereas B5, which lets the
+rate profile follow the channel through $B_i$, moves it by 10.5 percentage points. The
+loss of the earlier design is therefore not a missing power optimization
+(power is where the classical literature would look, and it is worth nothing
+here) but specifically the missing bandwidth dimension. Fig.~\ref{fig:clip} separates
+the two effects: the left panel shows that B1 carries a 57.2\,\% clipping gap
+and that every other scheme carries none (for B4 this is an identity rather
+than a measurement), and the right panel shows the worst tile inside the
+viewport improving in two steps: B6 lifts it from 37.2\,\% (B1 and B4) to
+39.4\,\%, and B5 lifts it further to 43.2\,\%. Because the B1--B4 tie is exact,
+the B4--B5 contrast is the cleanest
+available evidence that the contribution claimed here is not a bookkeeping
+correction.
+
+B6 completes the attribution by fixing the power at the uniform split and
+optimizing only bandwidth and rate. It reaches 81.7\,\%, i.e.\ 5.7 of the
+10.5 percentage points that separate B5 from B1, with the same power as B1 and B0. The
+bandwidth dimension alone therefore accounts for slightly more than half of
+the gain, and it does so without any power optimization. The remaining 4.8
+percentage points come from letting power, rate, and bandwidth move together, which is
+why the proposed rule is genuinely joint rather than a bandwidth-only
+correction of the original scheme. The three-step chain---B4 equals B1 by
+construction (0.0 percentage points), B6 recovers 5.7 percentage points by reallocating bandwidth
+alone at fixed power, and B5 adds 4.8 percentage points by coupling power and rate to
+that bandwidth---is the attribution of the 10.5-point gain: the first step
+rules out a bookkeeping correction, the second isolates the bandwidth
+dimension that the original interface fixes, and the third measures what
+joint power--bandwidth--rate optimization adds beyond bandwidth alone. The
+B4--B1 identity is a property of the common delivered-rate operator
+\eqref{eq:accfov} rather than of the channel realization: it would cease to
+hold only if the scoring interface itself changed (for example, if requesting
+a rate above capacity incurred a distortion penalty instead of being capped
+at $C_i$), or if removing the clipping were accompanied by a reallocation of
+the power that B4 leaves unused. Under a fixed uniform split and a common
+capacity-capped score, no bookkeeping repair can create rate the channel
+cannot carry, so the design lever is the allocation of $(P_i,B_i)$ itself. In the other channels B6 behaves the same
+way: 87.6\,\% in LOS, 73.6\,\% in NLOS, 80.3\,\% under Rayleigh, and
+86.5\,\% under the AWGN surrogate, in each case strictly between B4 and B5.
+
+\subsection{Main Comparison Across Channel Models}
+\label{sec:expC}
+
+\begin{table*}[!t]
+\footnotesize
+\renewcommand{\arraystretch}{1.08}
+\setlength{\tabcolsep}{4pt}
+\caption{Viewport-Weighted Accuracy (\%): Mean over Ten Seeds with 95\,\% $t$-Interval Half-Width, and Clipping Gap of the Original Scheme. Intervals are taken over seed-level means; paired intervals for differences are about four times tighter.}
+\label{tab:main}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{lcccccccr}
+\hline
+Channel model & B0 uniform & B1 original & B2 physical & B3 proportional
+& B4 rate-aware & B6 fixed-$P$ & B5 joint (ours) & $\Delta_{\mathrm{clip}}$\\
+\hline
+UMi, mixed & $73.8\pm8.7$ & $76.0\pm8.6$ & $73.8\pm8.5$ & $74.9\pm3.6$
+& $76.0\pm8.6$ & $81.7\pm8.0$ & $\bm{86.4\pm6.8}$ & 57.2\,\%\\
+UMi, LOS & $79.8\pm5.0$ & $82.1\pm4.5$ & $79.4\pm5.1$ & $76.5\pm2.5$
+& $82.1\pm4.5$ & $87.6\pm3.9$ & $\bm{92.1\pm2.8}$ & 47.8\,\%\\
+UMi, NLOS & $66.4\pm7.1$ & $68.2\pm7.3$ & $66.4\pm6.8$ & $71.9\pm4.2$
+& $68.2\pm7.3$ & $73.6\pm7.6$ & $\bm{79.3\pm6.9}$ & 69.5\,\%\\
+Rayleigh & $72.7\pm3.1$ & $72.8\pm3.4$ & $72.4\pm3.2$ & $82.8\pm2.4$
+& $72.8\pm3.4$ & $80.3\pm3.5$ & $\bm{87.7\pm1.9}$ & 64.5\,\%\\
+AWGN (original) & $79.1\pm1.8$ & $77.7\pm1.9$ & $79.1\pm1.8$ & $89.2\pm1.0$
+& $77.7\pm1.9$ & $86.5\pm0.9$ & $\bm{91.6\pm0.5}$ & 57.4\,\%\\
+\hline
+\end{tabular}
+
+\end{table*}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig02_acc_vs_power.pdf}
+\caption{Viewport-weighted accuracy versus total transmit power for the seven schemes: AWGN surrogate (left, the setting of the original formulation) and
+TR~38.901 UMi (right, this work). Error bars are 95\,\% confidence
+half-widths over ten seeds. B1 and B4 coincide by construction in this
+metric, because B4 only removes a clipping that the delivered-rate operator
+already removes.}
+\label{fig:power}
+\end{figure*}
+
+Table~\ref{tab:main} reports the main result and Fig.~\ref{fig:power} the
+power sweep. Under the mixed UMi model the joint allocation reaches 86.4\,\%
+against 76.0\,\% for the strongest semantic baseline and 73.8\,\% for uniform
+allocation; the paired gains are $10.5\pm2.1$ and $12.6\pm2.3$ percentage points (95\,\%
+$t$-intervals over ten seeds), and both are positive in all ten seeds. The
+paired gain is the mean of per-seed differences formed before rounding; the
+displayed one-decimal means differ by 10.4 percentage points only because each is rounded
+separately. The
+interval printed in the table belongs to the mean of each scheme across
+seeds, which for the mixed UMi row includes the scene-level draw of the LOS
+and NLOS states; because every scheme is scored on the same ten scenes, the
+paired intervals are about four times tighter and are the ones quoted for
+differences. Each seed fixes one scene-level realization shared by all seven
+schemes, so pairing removes between-scene variance; we do not further
+decompose the residual seed-level variance into content and channel
+components. The advantage is not uniform across channel conditions, and the
+exceptions are informative rather than inconvenient: under Rayleigh fading
+the margin over the best heuristic (B3, 82.8\,\%) narrows to $5.0\pm1.2$
+percentage points (positive in ten of ten seeds). Section~\ref{sec:expF0} gives the
+mechanism: B3 allocates $P_i,B_i\propto\omega_ig_i$, so its delivered rate
+reduces to a gain-weighted share of the uniform-split capacity; as the gain
+spread narrows, this share approaches an importance-proportional one and the
+resulting rate profile becomes a linear counterpart of the logarithmic
+profile of \eqref{eq:closed}. We report this narrowing rather
+than selecting the favorable channel model; it delimits the regime in which
+the closed-form structure of \eqref{eq:closed} is worth its complexity.
+
+Two comparisons in this section deserve to be read against a possible
+objection. The first is the AWGN surrogate, the setting in which the original
+rule was derived and in which the channel cannot reward bandwidth: even there
+B5 reaches 91.6\,\% against 77.7\,\% for B1 and 89.2\,\% for the strongest
+heuristic B3, a gain of 13.9 percentage points over the original rule. The gain is
+therefore not an artifact of severe fading; the bandwidth dimension and the
+pricing of coding difficulty $\omega_i=\theta_ic_i$ pay in a benign channel
+too, and fading widens rather than creates the advantage. The second is the
+power axis of Fig.~\ref{fig:power}: at the AWGN panel the accuracy that B1
+attains at 0.8~W is already exceeded by B5 at 0.1~W (88.7\,\% against
+85.5\,\%), a factor-of-eight power saving; at the UMi panel B5 at 0.05~W
+exceeds what B1 attains at 0.8~W (82.0\,\% against 81.1\,\%), a factor of at
+least sixteen. Both panels compare measured sweep points (0.05, 0.1, \dots, 0.8~W), not
+interpolated ones, under the same $B_{\mathrm{tot}}$, $N_0$, $N$, channel
+realizations, and ten seeds, with $P_{\mathrm{tot}}$ as the only swept
+parameter; the ratio is therefore a lower bound on the power saving at
+equal accuracy: a factor of 8 on the AWGN surrogate and at least 16 on the
+UMi channel. In energy-per-accuracy terms it is therefore not a modest
+refinement but an order-of-magnitude reduction of transmit power, which is
+what matters to a power-limited headset or a mmWave small cell.
+
+\subsection{Allocation Structure}
+\label{sec:expE}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig03_rate_heatmap.pdf}
+\caption{Delivered semantic rate per tile (rows) and frame (columns) for
+three schemes. B0 spreads the budget evenly; B1 concentrates it on the few
+high-importance tiles adjacent to the viewport, regardless of their channel;
+B5 keeps the concentration but redistributes across tiles according to both
+importance and gain, so that the delivered rates of the high-importance rows
+fluctuate with the channel rather than saturating.}
+\label{fig:heat}
+\end{figure*}
+
+Fig.~\ref{fig:heat} shows the delivered rate of each tile over thirty frames
+for B0, B1, and B5. B0 spreads the budget uniformly. B1 concentrates almost
+all of it on a few rows (the tiles adjacent to the viewport) and leaves the
+rest at zero. B5 keeps this concentration but modulates it across tiles and
+frames: within the high-importance rows, the tiles that the channel favors
+receive more, and the delivered rate tracks the channel realization rather
+than saturating at the requested value. The visual difference between the B1
+and B5 panels is the cross-layer coupling of \eqref{eq:closed} at work.
+
+\subsection{Dependence on Channel Severity}
+\label{sec:expF0}
+
+The benefit of joint allocation over B0 (uniform allocation) grows as the
+channel deteriorates: $+12.3$ percentage points in LOS, $+12.6$ in mixed, $+12.9$ in NLOS
+and $+15.0$ under Rayleigh. The interpretation is direct. In a benign
+channel, capacity is slack for most tiles, the coupling in \eqref{eq:closed}
+weakens, and semantic water-filling is already close to optimal; as the
+channel tightens, the factor $(b+1/B_i)^{-1}$ starts to discriminate across
+tiles and the bandwidth dimension acquires value. This also explains why the
+original scheme appeared adequate: it was evaluated in a regime where the
+constraint it omits is inactive.
+
+A second observation from the same experiment is worth recording because it
+cuts against heuristic intuition. Under LOS, B3 (the proportional rule) falls
+below uniform allocation (76.5\,\% against 79.8\,\%), whereas under Rayleigh it
+is the strongest heuristic (82.8\,\%). Because B3 assigns
+$P_i,B_i\propto\omega_ig_i$, every tile receives the same power spectral
+density $P_{\mathrm{tot}}/B_{\mathrm{tot}}$ and the delivered rate reduces to
+\begin{equation}
+R_i^{\mathrm{B3}}=N w_i\,C_i^{\mathrm{unif}},\qquad
+w_i=\frac{\omega_ig_i}{\sum_j\omega_jg_j},
+\label{eq:b3}
+\end{equation}
+where $C_i^{\mathrm{unif}}=C_i(P_{\mathrm{tot}}/N,B_{\mathrm{tot}}/N)$ is the
+capacity of the uniform split. The factor $N$ appears because B3 keeps the
+power spectral density fixed at $P_{\mathrm{tot}}/B_{\mathrm{tot}}$ (hence the
+same spectral efficiency as the uniform split) while scaling tile $i$'s
+bandwidth by $Nw_i$. Two properties follow. First, B3 scales each tile's
+uniform-split capacity by $Nw_i$ and is blind to whether a tile can use its
+share: once a tile reaches $R^{\max}$, the part of
+its share above $R^{\max}$ is wasted. In LOS, 4.6 of 32 tiles sit at
+$R^{\max}$ on average and 0.17~W of the 0.20~W budget is spent above what
+those tiles need; under Rayleigh only 2.7 tiles reach the cap and the waste
+falls to 0.08~W. Second, as the gain spread narrows, $w_i$ approaches an
+importance-proportional share and \eqref{eq:b3} becomes a linear counterpart
+of the logarithmic profile of \eqref{eq:closed}. Rayleigh fading is the case
+in which this approximation is best (i.i.d.\ gains with a 10--90 percentile spread of 14.7~dB, against 43~dB peak-to-peak in the UMi traces of Fig.~\ref{fig:chan}), and there B3 closes all but $5.0\pm1.2$ percentage points of the
+gap, positive in ten of ten seeds. The residual margin is therefore a regime
+boundary rather than noise: the linear rule tracks the closed form only while
+the spread is narrow and the cap wastes little. A heuristic that is
+channel-aware but not price-aware is thus not merely suboptimal; in a benign
+channel it can be worse than doing nothing.
+
+\subsection{Coding Efficiency and Bandwidth Budget}
+\label{sec:expR}
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig12_b_bw_sweep.pdf}
+\caption{Operating regimes of the joint rule (UMi, mixed, ten seeds; error
+bars are 95\,\% $t$-intervals over seeds and are omitted where smaller than
+the marker). (a) Rate--distortion slope $b$ swept at nominal budgets: the
+margin over B1/B4 peaks at $b\in[1,2]$ and shrinks as $b$ grows (bandwidth
+devalued next to $b$) or as $b\to0.5$ (accuracy compressed). (b) Total
+bandwidth $B_{\mathrm{tot}}$ swept: the margin shrinks as bandwidth becomes
+abundant; B1 and B4 coincide at every budget, as they must by construction.}
+\label{fig:bb}
+\end{figure*}
+
+The reciprocal exponent $(b+1/B_i)^{-1}$ makes a falsifiable prediction: the
+value of the bandwidth dimension should depend on the coding efficiency $b$
+and on how scarce bandwidth is. Fig.~\ref{fig:bb} tests both halves.
+
+\emph{Coding efficiency.} Sweeping $b\in\{0.5,1,2,4,8\}$~s/Mbit at the nominal
+channel (Fig.~\ref{fig:bb}a), the margin of B5 over B1 is 10.5 percentage points at
+$b=2$ and 10.5 at $b=1$, falls to 7.9 at $b=4$ and 5.3 at $b=8$, and is 7.8 at
+$b=0.5$. The decline for large $b$ is what the limit analysis of
+Section~\ref{sec:jointB} predicts: as $b$ grows, $1/B_i$ becomes negligible
+next to $b$, bandwidth drops out of the rate law, and the joint rule
+approaches a channel-aware power allocation. At $b=0.5$ the margin turns down
+again, but not because the mechanism reverses: the rate--distortion law
+$c_i2^{-bR}$ becomes so shallow that every scheme is compressed into a narrow
+accuracy band (B5 71.2\,\%, B1 63.4\,\%), which caps the difference any
+allocator can express. The margin is therefore hump-shaped in $b$ with a peak
+at $b\in[1,2]$; bandwidth matters most at moderate coding efficiency, and the
+operating point sits at the peak.
+
+\emph{Bandwidth budget.} Sweeping
+$B_{\mathrm{tot}}\in\{0.625,1.25,2.5,5,10,20\}$~MHz
+(Fig.~\ref{fig:bb}b), B5 dominates at every budget, and the margin over B1
+and B4 (which stay tied to within 0.01 percentage points at every budget, as they must by the identity of Section~\ref{sec:expD}) is largest when bandwidth is
+scarce: 13.0 percentage points at 1.25~MHz and 12.8 at 2.5~MHz, against 10.5 at 5~MHz,
+8.2 at 10~MHz and 6.8 at 20~MHz. As bandwidth becomes abundant, capacity
+relaxes for most tiles, the optimal share becomes interior for almost every
+tile, and a uniform split is a good approximation again. At the tightest
+budget (0.625~MHz) the margin recedes to 10.1 percentage points, for the same compression
+reason as at $b=0.5$: all accuracies lie in a 61--71\,\% band. Both sweeps
+locate the regime in which the rule pays: bandwidth-limited links and
+encoders of moderate efficiency, which is where mmWave $360^{\circ}$
+streaming with a fixed-rate JSCC codec sits.
+
+\subsection{Sensitivity to the Viewport Distribution}
+\label{sec:expG}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig08_viewport.pdf}
+\caption{Viewport-weighted accuracy under the realistic, concentrated
+viewport distribution and under a uniform one. Concentration is what makes
+semantic prioritization pay; when the viewport is uniform, the
+channel-blind rules (B1, B4) fall below B0.}
+\label{fig:view}
+\end{figure}
+
+Fig.~\ref{fig:view} contrasts the realistic, strongly concentrated viewport
+with a uniform one. Under a uniform viewport the advantage of B5 over B0
+shrinks from 12.6 to 5.7 percentage points, and, more tellingly, B1 and B4 fall
+\emph{below} B0 (73.0\,\% against 74.1\,\%). A channel-blind rule spends the
+budget on tiles that are important but may be in deep fade; when the viewport
+is uniform there is no concentration gain left to offset that waste. The
+semantic prioritization and the channel-aware allocation are therefore
+complementary, not substitutes: each is worth little without the other.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig13_viewport_error.pdf}
+\caption{Graceful degradation under viewport prediction error (UMi, mixed,
+ten seeds; bars are standard deviations over seeds). (a) Predicted weights
+blended with the uniform distribution, $w\leftarrow(1-\eta)w+\eta/N$: the
+margin of B5 over B1 shrinks from 10.5 to 6.8 percentage points but never closes. (b)
+Stale prediction, using the weights of frame $t-k$: the curves are flat for
+lags up to 10 frames (0.33~s).}
+\label{fig:vpe}
+\end{figure}
+
+\emph{Prediction error.} A uniform weight vector is the most extreme
+prediction failure; Fig.~\ref{fig:vpe} interpolates between accurate and blind
+prediction in two ways. Blending the predicted viewport with the uniform
+distribution, $w\leftarrow(1-\eta)w+\eta/N$, lowers B5 from 86.4\,\% to 85.6,
+84.4, 82.7 and 79.5\,\% at $\eta=0.25,0.5,0.75,1.0$, while B1 moves only
+from 76.0 to 72.7\,\%; the margin narrows from 10.5 to 9.8, 8.9, 7.8 and 6.8
+percentage points and stays above 6 percentage points even when the predictor is worthless, because
+the channel-aware part of the rule still directs bandwidth to tiles whose gain
+is high and still prices coding difficulty through $c_i$. A stale predictor
+is far less harmful: reusing the weight vector of frame $t-k$ for frame $t$
+changes B5 by at most 0.3 percentage points for $k\le10$ (86.4\,\% to 86.1\,\%) and the
+margin by at most 0.2 percentage points (10.47 to 10.31), because the viewport process is
+smooth at 30~fps and a saccade only invalidates the stale predictor for one
+dwell interval. The joint rule therefore degrades gracefully: its margin is
+bounded below by about 6.8 percentage points under complete prediction failure and is
+essentially unaffected by lags of up to a third of a second.
+
+\subsection{Temporal Continuity and Grid Granularity}
+\label{sec:expT}
+
+\emph{Per-frame reallocation versus a frozen allocation.} How much does
+re-solving every frame buy, and how violently does the allocation move?
+Between adjacent frames the bandwidth vector of B5 changes by
+$\|\mathbf{B}(t)-\mathbf{B}(t-1)\|_1/B_{\mathrm{tot}}=0.37$ on average (median
+0.34, 90th percentile 0.68), the delivered-rate vector moves by a similar
+relative amount (mean 0.37), and the identity of the largest-rate tile changes
+in 66\,\% of frame transitions (the argmax over tiles moves to a different
+tile). Freezing the allocation at its frame-0
+solution and applying it to all later frames costs $6.2\pm3.3$ percentage points
+(80.3\,\% against 86.4\,\%), so per-frame reallocation is worth a large
+part of the total gain and is not a cosmetic refinement. The price is that a
+scheduler or encoder buffer that prefers smooth allocations has to trade
+accuracy for smoothness; mapping that frontier with a temporal regularizer
+$\mu\sum_{i,t}(B_i(t)-B_i(t-1))^2$ is left to future work, and the
+variability reported here is the budget such a regularizer would act on.
+
+\emph{Grid granularity.} All accuracy results above use the $4\times8$
+partition ($N=32$). Repeating the main comparison on $4\times4$ ($N=16$) and
+$6\times12$ ($N=72$) grids leaves every conclusion intact: B5 reaches 89.1,
+86.4 and 80.6\,\% on the three grids, against 82.2, 76.0 and 67.3\,\% for B1
+and B4 and 81.0, 73.8 and 66.2\,\% for uniform allocation; the paired gains
+over B1/B4 are $6.9\pm2.0$, $10.5\pm2.1$ and $13.3\pm1.2$ percentage points, positive in
+all ten seeds on all three grids. The gain grows with grid fineness because
+finer tiles expose more gain spread and more room for bandwidth
+reallocation, so the conclusion does not rely on the $4\times8$ choice, and
+the $N=72$ accuracy is obtained within the 6.4~ms per-frame budget reported in
+Section~\ref{sec:expI}.
+
+\subsection{Robustness}
+\label{sec:expF}
+
+\begin{table}[!t]
+\footnotesize
+\renewcommand{\arraystretch}{1.06}
+\setlength{\tabcolsep}{3pt}
+\caption{Ablation and Robustness (UMi, mixed; accuracy in \%)}
+\label{tab:abl}
+\centering
+\begin{tabular}{p{0.46\columnwidth}cp{0.38\columnwidth}}
+\hline
+Variant & Acc. & Note\\
+\hline
+\multicolumn{3}{l}{\itshape Importance model}\\
+\hspace*{0.9em}full: $w[\alpha+(1-\alpha)v_\phi]$ & 86.4 & reference\\
+\hspace*{0.9em}viewport only: $w$ & $\bm{86.6}$ & dropping $v_\phi$: $+0.2\pm0.1$\\
+\hspace*{0.9em}content only: $v_\phi$ & 79.5 & $w$ is the driver\\
+\hspace*{0.9em}uniform: $\theta\equiv1$ & 80.0 & lower bound ($-6.4$)\\
+\multicolumn{3}{l}{\itshape CSI estimation error}\\
+\hspace*{0.9em}$-120$~dB (NMSE) & 86.4 & near-perfect CSI\\
+\hspace*{0.9em}$-20$~dB & 86.3 & \\
+\hspace*{0.9em}$-15$~dB & 86.2 & \\
+\hspace*{0.9em}$-10$~dB & 85.9 & $-0.5\pm0.1$\\
+\multicolumn{3}{l}{\itshape User mobility}\\
+\hspace*{0.9em}0~km/h & 85.9 & \\
+\hspace*{0.9em}3~km/h & 86.4 & nominal\\
+\hspace*{0.9em}10~km/h & 86.3 & \\
+\hspace*{0.9em}30~km/h & 86.3 & at most $-0.6$\\
+\multicolumn{3}{l}{\itshape Rate floor}\\
+\hspace*{0.9em}$R^{\min}=0$ & 86.4 & starved 0\,\%\\
+\hspace*{0.9em}0.02~Mbit/s & 83.4 & starved 19\,\%\\
+\hspace*{0.9em}0.05~Mbit/s & 83.2 & starved 31\,\%\\
+\hspace*{0.9em}0.10~Mbit/s & 83.6 & starved 35\,\%\\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig06_acc_vs_csi.pdf}
+\caption{Accuracy versus CSI estimation error (NMSE). The ranking is preserved
+down to $-10$~dB, where the joint scheme has lost 0.5 percentage points and B4 has
+fallen 0.5 percentage points below B1.}
+\label{fig:csi}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig05_acc_vs_speed.pdf}
+\caption{Accuracy versus user speed. The per-cluster Doppler rotates phases
+from frame to frame, and the lag-1 correlation of the tile gain falls from
+0.85 at 0~km/h to 0.39 at 3~km/h and 0.36 above; the flat curves therefore show
+that the mean accuracy and allocation structure do not degrade as the
+small-scale realizations decorrelate faster, not Doppler resilience.}
+\label{fig:speed}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig04_rmin_starvation.pdf}
+\caption{Rate floor $R^{\min}$ versus starved-tile ratio (left) and
+viewport-weighted accuracy (right). Imposing a floor costs accuracy as soon
+as the aggregate floor violates the power budget.}
+\label{fig:floor}
+\end{figure}
+
+Table~\ref{tab:abl} collects the robustness experiments. The allocation is
+insensitive to CSI error (Fig.~\ref{fig:csi}): a 110~dB
+degradation of the channel estimate from $-120$ to $-10$~dB NMSE costs
+$0.5\pm0.1$ percentage points (86.4\,\% to 85.9\,\%), and the ranking is preserved except
+that B4, tied with B1 under near-perfect CSI, falls 0.5 percentage points below it at
+$-10$~dB (75.5\,\% against 76.0\,\%). This is a direct
+consequence of the multiplicative-bias property of \eqref{eq:closed}: since
+$g_i$ enters only through a ratio with $\omega_i$, estimation error is
+absorbed as a perturbation of the effective weight rather than amplified by
+the inverse of the channel, which is what happens in schemes that allocate
+power by direct channel inversion.
+
+Mobility is reported with an explicit caveat (Fig.~\ref{fig:speed}). Between
+0 and 30~km/h the mean accuracy moves by at most 0.6 percentage points (85.9\,\% at
+0~km/h, 86.4\,\% at 3~km/h, 86.3\,\% at 10 and 30~km/h); the 0~km/h point
+sits slightly below the rest, but the paired difference to 3~km/h is
+$-0.56\pm1.21$ percentage points over ten seeds, inside the seed-to-seed scatter of the
+scene draws rather than a systematic effect. The flat curves do
+not mean that the channel is static: with $t_k$ the sampling instant of frame $k$ in
+\eqref{eq:gain}, the per-cluster Doppler rotates the phase by
+$2\pi f_{d,\ell}/f_{\mathrm{fps}}$ per frame, which at 3~km/h
+($f_d=78$~Hz at 28~GHz) is already many radians. Accordingly the lag-1
+correlation of $g_i$ between adjacent frames falls from 0.85 at 0~km/h to
+0.39, 0.36 and 0.36 at 3, 10 and 30~km/h (0.83, 0.65, 0.63 and 0.63 in dB),
+so above walking speed the frame-to-frame small-scale realizations are nearly
+decorrelated and the sweep from 3 to 30~km/h compares regimes that are
+statistically indistinguishable per frame. What the experiment establishes is
+narrower than Doppler resilience: conditional on a fresh channel estimate for
+each frame, neither the mean accuracy nor the allocation structure
+degenerates as the small-scale realizations decorrelate faster. It does not
+model the tracking error of an estimator that must follow a fast user, which
+is a separate question; the CSI-error sweep above bounds the sensitivity to
+estimation error once such an estimate exists.
+
+The rate floor behaves as predicted in Section~\ref{sec:jointD}, and
+Fig.~\ref{fig:floor} is reported without cosmetic smoothing. Imposing
+$R^{\min}=0.02$~Mbit/s costs 3.0 percentage points of viewport-weighted accuracy
+(86.4\,\% to 83.4\,\%) and starves 19\,\% of the tiles, because 32 tiles at
+0.02~Mbit/s already demand 0.23~W on average over frames, more than the 0.2~W budget and more than the budget in 75 of 300 frames, so the greedy
+projection of Section~\ref{sec:jointD} keeps the floor only for the most
+important tiles. The starved fraction rises monotonically with the floor (19,
+31 and 35\,\% at 0.02, 0.05 and 0.10~Mbit/s) while the accuracy is slightly
+nonmonotone (83.4, 83.2 and 83.6\,\%). Two populations are counted as
+starved: tiles dropped by the greedy projection, and retained tiles whose
+channel cannot carry the floor even after back-solving. As the floor rises
+the retained set shrinks (25.0, 20.5 and 20.2 of 32 tiles on average,
+carrying 92, 86 and 81\,\% of the viewport weight) while those tiles become
+more accurate (81.8, 83.2 and 85.1\,\%); the net accuracy therefore depends
+on which tiles fall out of the retained set, a property of the projection
+rule that we prefer to expose rather than smooth. The honest conclusion is
+that a rate floor defines a feasibility boundary in the
+$(R^{\min},P_{\mathrm{tot}})$ plane and should be engineered against that
+boundary, not asserted as a fairness guarantee. In practice a floor is
+meaningful where a per-tile service level must be guaranteed---for example,
+when multiple users share a budget or when edge tiles of the viewport carry
+a minimum quality requirement---and its height should be chosen from the
+feasibility condition \eqref{eq:feas} at the intended power budget rather than
+from a target Jain index, leaving enough slack that the greedy projection of
+Section~\ref{sec:jointD} does not starve the majority of tiles.
+
+\subsection{Ablation of the Importance Model, and a Negative Result}
+\label{sec:expH}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig10_theta_ablation.pdf}
+\caption{Importance-model ablation for all seven schemes. Replacing the value
+head by a constant (viewport only) changes accuracy by only $+0.2\pm0.1$
+percentage points; dropping the viewport weight costs 6.4 percentage points.}
+\label{fig:abl}
+\end{figure}
+
+The first block of Table~\ref{tab:abl} and Fig.~\ref{fig:abl} report a
+result that goes against the usual narrative, and it must be read together
+with one calibration fact stated up front: in this study $v_\phi$ is
+generated from $c_i$ plus additive estimation noise, so it is a noisy
+monotone readout of a quantity the allocator already observes. Under that
+calibration, and for the encoder and content ensemble used here, the value
+head does not pay off. Replacing $v_\phi$ by a
+constant, i.e.\ using the viewport weight alone, gives 86.6\,\%, marginally
+above the full model at 86.4\,\% ($+0.2\pm0.1$ percentage points, positive in all ten
+seeds), while the content-only variant reaches 79.5\,\%, below the uniform
+model at 80.0\,\%. That ordering is itself informative: used alone, the value
+head is slightly worse than no importance weighting at all, because its
+ranking is unrelated to where the user is looking, so tiles it favors
+consume resources that the viewport never sees. The negative result is
+therefore one of practical irrelevance rather than exact equivalence: for this
+calibration the value head adds at most 0.2 percentage points when combined with the
+viewport weight and is mildly harmful on its own.
+
+The explanation is structural rather than accidental. The coding-difficulty
+coefficient $c_i$ already enters the allocator through
+$\omega_i=\theta_ic_i$, and in the present calibration the value head
+$v_\phi(z_i)$ is a noisy monotone readout of that same quantity, as stated
+above. It therefore adds estimation noise to a quantity the allocator already
+knows, without a gain of practical size; the viewport weight, not the head,
+carries the semantic side: setting $\theta\equiv1$ costs 6.4 percentage points (80.0\,\% against 86.4\,\% for
+the full model). We state the negative result in this conditional form
+because it is calibration-dependent: it says that a value head fed with
+information already contained in $c_i$ is redundant, not that a value head
+can never help. Two remedies are therefore available and we flag them as
+future work rather than claiming them: $v_\phi$ should predict a quantity
+orthogonal to $c_i$, such as the sensitivity of the downstream task to
+tile-level corruption, or it should be folded into $c_i$ at calibration time
+instead of multiplying $\theta$. Until one of these is validated, the
+contribution of this work lies entirely in the power--bandwidth--rate
+coupling.
+
+\subsection{Computational Cost}
+\label{sec:expI}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig07_runtime.pdf}
+\caption{Single-frame allocation time versus the number of tiles, on one CPU
+core. The dashed line is the 33~ms budget of 30~fps streaming.}
+\label{fig:run}
+\end{figure}
+
+Fig.~\ref{fig:run} reports the single-frame solving time against the tile
+count: 3.7~ms at $N=8$, 4.7~ms at $N=16$, 5.0~ms at $N=32$, 5.6~ms at $N=48$
+and 6.4~ms at $N=72$. The 30~fps budget of 33~ms is met up to 72 tiles on a
+single CPU core with a wide margin, which covers the $4\times8$ and
+$6\times12$ ERP partitions used in practice. The sublinear growth reflects the dual
+iterations dominating the per-tile work, and it implies that a GPU or batched
+implementation would leave ample headroom for multi-user extension.
+
+%=====================================================================
+\section{Discussion and Limitations}
+\label{sec:disc}
+
+Five qualifications bound the claims of this paper, and we state them
+explicitly rather than bury them in future work.
+
+\emph{Channel abstraction.} Eq.~\eqref{eq:gain} is a tile-level equivalent of
+the TR~38.901 geometry: it keeps path loss, shadowing, an exponential
+power-delay profile with the tabulated delay spread, per-cluster Doppler
+driven by a uniform azimuth-of-arrival, and blockage, but replaces the
+scenario geometry by per-tile independent draws of angles and phases. The
+abstraction preserves the gain spread that drives allocation, but not the
+correlation between adjacent tiles, the angular structure of the clusters, or
+the subcarrier structure within a tile. A full GSCM trace, for instance generated
+with Sionna \cite{r18}, can replace the trace generator without touching any
+other module. The frequency-flat criterion $2\pi B_i\tau_{\max}\lesssim0.21$~rad
+($B_i\lesssim0.16$~MHz at $\tau_{\max}=210$~ns) holds at the nominal uniform
+$N=32$ split, but is not enforced on the optimized $B_i$ or on the $N$ and
+$B_{\mathrm{tot}}$ sweeps; assignments beyond it are evaluated within the
+flat-tile abstraction and require a subcarrier-level channel model for
+physical validation. The distribution of the optimized $B_i$ and the
+fraction of assignments exceeding $B_{\mathrm{flat}}$ are not reported
+here, so the joint-rule numbers are system-level indicators of the
+flat-tile abstraction rather than validated frequency-selective system
+performance. Closing this gap requires either imposing
+$2\pi B_i\tau_{\max}\le\epsilon$ (equivalently $B_i\le B_{\mathrm{flat}}$)
+in \eqref{eq:p1} and rerunning the sweeps, or replacing the flat-tile
+capacity with a delay-resolved intra-tile channel model; reporting
+accuracy after discarding assignments beyond $B_{\mathrm{flat}}$ is a
+further sensitivity check. Likewise, the abstraction omits the
+distance-dependent term of the TR~38.901 UMi path-loss formula, so
+sensitivity to the full path-loss expression remains to be tested against
+a GSCM trace.
+
+\emph{Task proxy and viewport trace.} Accuracy is measured on a tile
+classification surrogate rather than on detection or segmentation, and the
+viewport follows a kinematic model rather than a measured trace. The rate
+dependence is anchored to measured encoder operating points through the
+calibration of \eqref{eq:rd}, but absolute accuracy values should be read as
+system-level indicators, not as predictions for a particular dataset.
+Because the main results score against the same predicted $w_{i,t}$ used
+for allocation, they omit ground-truth viewport prediction loss;
+evaluation against a held-out ground-truth viewport trace is included in
+the staged route of Section~\ref{sec:route}.
+
+\emph{Interface and variable-length semantics.} The rate comparison presumes
+one bit of semantic description per bit of payload, which holds for a
+fixed-rate JSCC interface (Section~\ref{sec:modelA}) and fails for a
+variable-length codec such as VDJSCC \cite{r8}, where the number of
+transmitted symbols depends on the content. On such an interface the
+allocator would additionally decide how many latent tokens each tile spends,
+and the physical constraint would bound an expected rather than an
+instantaneous rate; extending the closed form \eqref{eq:closed} to that
+setting is future work.
+
+\emph{Control and CSI overhead.} Per-frame reallocation is not free. With one
+13-bit bandwidth share and one 12-bit power level per tile, the downlink
+signaling is $32\times25=800$~bit per frame, i.e.\ 24~kbit/s at 30~fps or
+0.5\,\% of the 5~Mbit/s budget; a 6-bit gain coefficient per tile adds
+192~bit per frame (5.8~kbit/s) if the receiver feeds back compressed gains,
+and vanishes under channel reciprocity. The solver uses 5.0~ms of the 33~ms
+frame, leaving 28~ms for channel estimation and beam training, neither of
+which is modeled here. If a mmWave system can only afford to re-solve every
+few frames, the frozen-allocation experiment of Section~\ref{sec:expT}
+brackets the cost: full freezing costs 6.2 percentage points, partial reallocation lies
+in between.
+
+\emph{Single user and fairness.} The budgets are per user. The joint
+allocation is not fair in the Jain sense: at the nominal operating point its
+Jain index of the per-tile delivered rates,
+$J=(\sum_iR_i^{\mathrm{del}})^2/(N\sum_i(R_i^{\mathrm{del}})^2)$, is 0.374
+against 0.751 for uniform allocation, because water-filling concentrates rate
+on the few tiles inside the viewport. The
+rate floor of Section~\ref{sec:jointD} is the available fairness knob, and
+Section~\ref{sec:expF} shows that it costs accuracy once it binds. A
+multi-user extension replaces the per-tile power constraint by a shared one;
+the closed form \eqref{eq:closed} is unchanged, and only the dual update
+couples the users.
+
+\subsection{A Phased Route to a Real-Dataset Evaluation}
+\label{sec:route}
+
+The allocator is dataset-agnostic: only the inputs to \eqref{eq:omega} and
+the calibration of \eqref{eq:rd} change when the surrogate is replaced by a
+real corpus. We plan a four-stage evaluation, each stage with a measurable
+exit condition.
+
+\emph{Stage 1: measured head traces.} Replace the kinematic viewport by
+public head-tracking traces (Wu et al.\ \cite{r19}: 48 users, 18 sequences; PVS-HM \cite{r20}: 58 subjects, 76 sequences, head and eye), and define
+$\theta_{i,t}$ as the empirical viewport coverage of a held-out viewer group
+under a one-second angular extrapolation. Exit condition: $B5>\{B1,B4,B0\}$
+on at least 14 of 18 sequences, reported per sequence, since
+Section~\ref{sec:expG} shows that the gain scales with viewport concentration.
+
+\emph{Stage 2: measured rate--accuracy curves.} Encode $4\times8$ or
+$6\times12$ motion-constrained tile sets with the $360^{\circ}$ coding tools
+of \cite{r21} at six operating points, decode, and measure per-tile task
+accuracy (mAP, mIoU); fit $b$ and $c_i$ of \eqref{eq:rd} in the log domain
+and report $R^2$. The derivation of Section~\ref{sec:jointB} survives
+tile-specific $b_i$ (the reciprocal exponent becomes $(b_i+1/B_i)^{-1}$), so
+only the fit quality can fail this stage. Exit condition: a monotone,
+concave fit with $R^2\ge0.95$ pooled over tiles.
+
+\emph{Stage 3: closed-loop streaming with full GSCM.} Run frame by frame
+with the measured traces and a one-second predictor, with wideband gains
+from a full TR~38.901 evaluation \cite{r18}; report viewport-weighted mAP
+and mIoU, worst-tile accuracy and deadline misses, against tile-level rate
+adaptation \cite{r1,r2} and a deep JSCC video codec \cite{r7}. Exit
+condition: the sign and approximate size of the $B5-B4$ gap hold for both
+metrics and both channel models.
+
+\emph{Stage 4: pre-registered predictions.} Fixed before the runs:
+(i) $B5$ beats the strongest control by at least 5 percentage points of mAP on two of
+three datasets; (ii) the $B4-B1$ interval contains zero; (iii) the $B5-B4$
+gap vanishes as $b\to0$. If (ii) fails, part of the gain must be
+reattributed and Section~\ref{sec:expD} revised.
+
+What would not change is the structure of \eqref{eq:closed}. What could
+change, in order of exposure, is the additivity of tile accuracies once a
+detector runs on a stitched viewport (a submodular rather than additive set
+function), the stationarity of $(b,c_i)$ across content and operating
+points, and the per-user budget that multicast delivery would have to relax.
+
+%=====================================================================
+\section{Conclusion}
+\label{sec:concl}
+
+We have shown that the semantic water-filling allocator of viewport- and
+task-aware panoramic video streaming is recovered as the wideband limit
+($bB_i\gg1$) of a more general rule under an active physical-layer constraint.
+Once the physical layer is represented
+by a TR~38.901-parameterized tile-level abstraction of the UMi channel and
+power and bandwidth are treated as
+decision variables, elimination of the power through the active capacity
+constraint leaves a convex problem in rate and bandwidth, whose per-tile
+bandwidth objective is itself convex and whose closed-form allocation,
+$\widehat R_i=\Pi_{[R^{\min},R^{\max}]}\big((b+1/B_i)^{-1}[\log_2(b\omega_ig_i/(\lambda_PN_0))]_+\big)$,
+couples the semantic coding efficiency to the bandwidth through the
+reciprocal exponent while the channel acts as a pure multiplicative bias on
+the effective weight. The rule is solved by a convex per-tile bandwidth
+search inside a two-level dual to the solver's numerical tolerance, agrees with a multi-start reference solution
+to 0.24\,\% on average at $N=32$ (0.64\,\% worst instance), and runs in
+5.0~ms per frame on a single CPU core (6.4~ms for 72 tiles), leaving most of
+the 33~ms frame for channel estimation and signaling, whose combined
+$\approx$30~kbit/s cost is under 1\,\% of the video rate.
+
+In the synthetic-trace simulation of this paper under the flat-tile
+abstraction, the joint allocation
+raises viewport-weighted accuracy by 10.5
+percentage points over the original rule (positive in all ten seeds) and by 12.6 percentage points
+over uniform allocation, and at the accuracy the original rule reaches at
+0.8~W it needs at most 0.1~W on the AWGN surrogate (88.7\,\% against 85.5\,\%)
+and 0.05~W on the mixed UMi channel (82.0\,\% against 81.1\,\%, the sweep
+floor), i.e.\ at least $8\times$ and $16\times$ less total transmit power over
+the tested sweep grid. The controlled comparison matters more than
+the number. The rule of \cite{r9} is the exact semantic-layer solution for its
+own interface; what that interface leaves open is bandwidth, and repairing
+the clipping without reallocating bandwidth is the same allocation read
+through a different bookkeeping and recovers nothing; optimizing the
+bandwidth at fixed power already recovers 5.7 of the 10.5 percentage points, and the
+remaining 4.8 come from letting power, bandwidth, and rate move together. Along the way we found that a rate floor
+trades accuracy for fairness rather than providing it for free, and that in
+the present calibration the value head of the earlier design adds estimation
+noise with no gain of practical size once coding difficulty is already part of
+the effective weight; both findings simplify the system. These accuracy
+and power figures are system-level indicators of the tile-level
+abstraction and are not validated frequency-selective or
+GSCM-conformant system performance.
+
+Two directions follow naturally. The first is a full GSCM evaluation on real
+$360^{\circ}$ datasets with task metrics (mAP, mIoU) and measured head-motion
+traces, for which Section~\ref{sec:route} lays out a staged route with exit
+conditions and the present code already exposes the substitution points.
+The second is the multi-user and multi-slice version of \eqref{eq:p1}, where
+the bandwidth dimension becomes a scheduling decision across users and the
+closed form survives with a per-user multiplier.
+
+%=====================================================================
+\begin{thebibliography}{99}
+
+\bibitem{r9} Q. Wang, Z. Wang, J. Peng, P. Li, and L. Tian,
+``Viewport- and task-aware semantic resource allocation for panoramic video
+over wireless channels,'' accepted for publication in \emph{IEEE Access},
+2026.
+
+\bibitem{r1} L. Xie, Z. Xu, Y. Ban, X. Zhang, and Z. Guo, ``360ProbDASH:
+Improving QoE of 360$^{\circ}$ video streaming using tile-based HTTP adaptive
+streaming,'' in \emph{Proc. 25th ACM Int. Conf. Multimedia (MM)}, Mountain
+View, CA, USA, Oct. 2017, pp. 315--323.
+
+\bibitem{r2} F. Qian, B. Han, Q. Xiao, and V. Gopalakrishnan, ``Flare:
+Practical viewport-adaptive 360-degree video streaming for mobile devices,''
+in \emph{Proc. 24th Annu. Int. Conf. Mobile Comput. Netw. (MobiCom)}, 2018,
+pp. 99--114.
+
+\bibitem{r3} Y. Zhang, P. Zhao, K. Bian, Y. Liu, L. Song, and X. Li,
+``DRL360: 360-degree video streaming with deep reinforcement learning,'' in
+\emph{Proc. IEEE Conf. Comput. Commun. (INFOCOM)}, 2019, pp. 1252--1260.
+
+\bibitem{r4} H. Xie, Z. Qin, G. Y. Li, and B.-H. Juang, ``Deep learning
+enabled semantic communication systems,'' \emph{IEEE Trans. Signal Process.},
+vol. 69, pp. 2663--2675, 2021.
+
+\bibitem{r5} D. G\"und\"uz et al., ``Beyond transmitting bits: Context,
+semantics, and task-oriented communications,'' \emph{IEEE J. Sel. Areas
+Commun.}, vol. 41, no. 1, pp. 5--41, Jan. 2023.
+
+\bibitem{r6} E. Bourtsoulatze, D. B. Kurka, and D. G\"und\"uz, ``Deep joint
+source-channel coding for wireless image transmission,'' \emph{IEEE Trans.
+Cogn. Commun. Netw.}, vol. 5, no. 3, pp. 567--579, Sep. 2019.
+
+\bibitem{r7} T.-Y. Tung and D. G\"und\"uz, ``DeepWiVe: Deep-learning-aided
+wireless video transmission,'' \emph{IEEE J. Sel. Areas Commun.}, vol. 40,
+no. 9, pp. 2570--2583, Sep. 2022.
+
+\bibitem{r8} X. Zhou, D. Huang, Z. Qi, L. Zhang, and T. Jiang, ``A
+multi-scale spatial-temporal network for wireless video transmission,'' in
+\emph{Proc. IEEE Globecom Workshops}, Cape Town, South Africa, Dec. 2024,
+pp. 1--6.
+
+\bibitem{r10} L. Xia, Y. Sun, C. Liang, D. Feng, R. Cheng, Y. Yang, and
+M. A. Imran, ``WiserVR: Semantic communication enabled wireless virtual
+reality delivery,'' \emph{IEEE Wireless Commun.}, vol. 30, no. 2, pp. 32--39,
+Apr. 2023.
+
+\bibitem{r11} H. Gao, M. Sun, X. Xu, S. Han, B. Wang, J. Zhang, and P. Zhang,
+``Rate splitting multiple access-enabled adaptive panoramic video semantic
+transmission,'' \emph{IEEE Trans. Wireless Commun.}, vol. 24, no. 11,
+pp. 9050--9068, Nov. 2025.
+
+\bibitem{r12} A. Aiersilan and Z. Yang, ``Training-free adaptive 360$^{\circ}$
+video streaming via semantic potential fields,'' to appear in \emph{Proc.
+35th Int. Conf. Comput. Commun. Netw. (ICCCN)}, 2026, arXiv:2603.20999.
+
+\bibitem{r13} J. Kang et al., ``Personalized saliency in task-oriented
+semantic communications: Image transmission and performance analysis,''
+\emph{IEEE J. Sel. Areas Commun.}, vol. 41, no. 1, pp. 186--201, Jan. 2023.
+
+\bibitem{r14} H. Zhang, H. Wang, Y. Li, K. Long, and V. C. M. Leung,
+``Toward intelligent resource allocation on task-oriented semantic
+communication,'' \emph{IEEE Wireless Commun.}, vol. 30, no. 3, pp. 70--77,
+Jun. 2023.
+
+\bibitem{r15} T. M. Cover and J. A. Thomas, \emph{Elements of Information
+Theory}, 2nd ed. Hoboken, NJ, USA: Wiley, 2006.
+
+\bibitem{r16} D. P. Palomar and J. R. Fonollosa, ``Practical algorithms for a
+family of waterfilling solutions,'' \emph{IEEE Trans. Signal Process.},
+vol. 53, no. 2, pp. 686--695, Feb. 2005.
+
+\bibitem{r17} 3GPP, ``Study on channel model for frequencies from 0.5 to
+100 GHz,'' 3GPP TR 38.901, v18.0.0, Release 18, May 2024.
+
+\bibitem{r18} J. Hoydis, S. Cammerer, F. A. Aoudia, A. Vem, N. Binder,
+G. Marcus, and A. Keller, ``Sionna: An open-source library for
+next-generation physical layer research,'' \emph{arXiv preprint
+arXiv:2203.11854}, 2022.
+
+\bibitem{r23} C. Liu, C. Guo, Y. Yang, and J. Chen, ``Bandwidth and power
+allocation for task-oriented semantic communication,'' \emph{arXiv preprint
+arXiv:2201.10795}, 2022.
+
+\bibitem{r22} S. Boyd and L. Vandenberghe, \emph{Convex Optimization}.
+Cambridge, U.K.: Cambridge Univ. Press, 2004.
+
+\bibitem{r20} Y. Song, M. Xu, J. Wang, M. Qiao, L. Huo, and Z. Wang,
+``Predicting head movement in panoramic video: A deep reinforcement learning
+approach,'' \emph{IEEE Trans. Pattern Anal. Mach. Intell.}, vol. 41, no. 11,
+pp. 2693--2708, Nov. 2019.
+
+\bibitem{r19} C. Wu, Z. Tan, Z. Wang, and S. Yang, ``A dataset for exploring
+user behaviors in VR spherical video streaming,'' in \emph{Proc. 8th ACM
+Multimedia Syst. Conf. (MMSys)}, Taipei, Taiwan, China, Jun. 2017, pp. 193--198.
+
+\bibitem{r21} Y. Ye, J. M. Boyce, and P. Hanhart, ``Omnidirectional 360$^{\circ}$
+video coding technology in responses to the joint call for proposals on video
+compression with capability beyond HEVC,'' \emph{IEEE Trans. Circuits Syst.
+Video Technol.}, vol. 30, no. 5, pp. 1241--1252, May 2020.
+\end{thebibliography}
+
+\begin{IEEEbiographynophoto}{Qinmin Wang}
+received the M.S. degree from the National Digital Switching System
+Engineering and Technological Research Center (NDSC) in 2006 and the Ph.D.
+degree from the University of Electronic Science and Technology of China,
+Chengdu, China, in 2009. He is currently an Associate Professor with the
+School of Computer Science and Artificial Intelligence, Guangdong University
+of Science and Technology, Dongguan, China. His research interests include
+semantic communication, communication anti-interference technology, radar
+signal processing, non-cooperative communication, and deep learning. His ORCID
+is 0009-0006-0447-0482.
+\end{IEEEbiographynophoto}
+
+\begin{IEEEbiographynophoto}{Zixin Wang}
+is with the College of Electronic and Communication Engineering, Tianjin
+Normal University, Tianjin, China. Research interests include semantic
+communication and communication signal processing (ORCID: 0009-0006-7807-3666).
+\end{IEEEbiographynophoto}
+
+\begin{IEEEbiographynophoto}{Liang Han}
+received the B.S. degree in applied mathematics from the University of
+Electronic Science and Technology of China (UESTC), Chengdu, China, in July
+2007, and the M.S. and Ph.D. degrees from the National Key Laboratory of
+Science and Technology on Communications (Anti-Interference), UESTC, in June
+2010 and December 2013, respectively. He is currently an Associate Professor
+with Tianjin Normal University, Tianjin, China. His research interests include
+communication signal processing and semantic communication (ORCID: 0000-0002-8281-9794).
+\end{IEEEbiographynophoto}
+
+\begin{IEEEbiographynophoto}{Peipei Li}
+received the M.S. degree in computer software and theory from Jiangxi
+University of Science and Technology, Ganzhou, China, in June 2018. She is
+currently with the School of Computer Science and Artificial Intelligence,
+Guangdong University of Science and Technology, Dongguan, China.
+\end{IEEEbiographynophoto}
+
+\begin{IEEEbiographynophoto}{Jingyu Lin}
+received the M.S. degree in electromagnetic fields and microwave technology
+from the PLA Information Engineering University in June 2004. He is currently
+the Dean and an Associate Professor with the Dongguan Xinda Fusion Innovation
+Research Institute, Dongguan, China. He is the corresponding author of this
+article. His ORCID is 0009-0000-5524-4684.
+\end{IEEEbiographynophoto}
+
+\end{document}

@@ -1,0 +1,42 @@
+\subsection{Pillar-3: Hybrid-Action Coupling Diagnostics and Negative Result}
+\label{sec:p3}
+The evidence for the allocator is mixed and narrower than a performance claim,
+and its scope is stated precisely. (D0) \emph{Forward-path audit} (executed).
+Reading the implemented evaluation path shows that the continuous allocation
+enters the forward model: power scales the noise variance and the effective
+SNR, bandwidth sets the retention ratio and hence the top-$k$ keep mask, and
+compute sets the reverse-step budget; the logged power, bandwidth and compute
+therefore differ across B6--B8 and Ours (e.g.\ at SNR $-5$~dB, mean power
+$4.50$, $22.23$, $9.00$ and $7.30$, respectively). The audit also shows that
+the policy's sampled keep mask $q$ is never consumed: the environment
+recomputes the mask from $|z|$ top-$k$, so the discrete half of the hybrid
+action cannot influence the reward. Two further structural facts emerged: the
+transmitted range slice is fixed to the first $r$ coordinates of the masked
+latent, so the top-$k$ mask over all $d$ coordinates does not select which
+coordinates are transmitted; and the retention ratio is clamped at its floor of
+$0.15$ at low SNR for the lower-power variants (Ours, B6 and B8).
+
+On the held-out split the variants are no longer identical: their Recon.\
+follows their total resource use (B7 at power $22.3$: Recon $.186$; B8 at
+$9.0$: $.126$; Ours at $7.4$: $.102$; B6 at $4.5$: $.084$;
+Sec.~\ref{sec:main}), and with three seeds none of the differences is
+significant after Holm correction ($p_{\mathrm{Holm}}=1.0$ for B6/B7/B8 against
+Ours). The earlier training-split observation that the allocation variants
+leave Recon.\ and PSNR unchanged (gaps $\le0.0013$ and $0.015$~dB) is
+therefore superseded and must not be cited as a negative result about the
+effect of allocation. What remains is two-fold: structurally, the discrete
+mask branch is not wired into the environment and the total resource budget is
+not held constant across variants, so the comparison is not an equal-budget
+test; empirically, no variant shows a statistically significant gain at this
+scale. We therefore claim neither an allocation advantage nor that allocation
+has no effect; the allocator remains a coupling-diagnosis object.
+
+Testing the coupling explanation is the remaining Pillar-3 protocol: (D1)
+report the $q$-flip log-prob shift $\Lambda$ over mask bits and states; (D2)
+report the gradient-variance ratio $\rho$ per training phase; (D3) compare a
+shared clip with separate clip coefficients on identical trajectories; and
+(D4) re-run the variant comparison under an equal total-resource budget. If
+(D1)--(D3) confirm discrete dominance, the design recommendations of
+Sec.~\ref{sec:alloc} follow. Because D0 shows that $q$ does not enter the
+reward at all, the mask must be wired into the forward path before (D1)--(D3)
+can be read as evidence about the hybrid PPO ratio.

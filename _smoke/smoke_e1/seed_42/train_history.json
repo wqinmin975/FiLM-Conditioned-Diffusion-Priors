@@ -1,0 +1,34 @@
+[
+  {
+    "episode": 0,
+    "reward": -4.755252207219601,
+    "actor_loss": -0.05890592075883205,
+    "critic_loss": 54.466546058654785,
+    "entropy": 16.622535705566406,
+    "clip_frac": 0.6500000059604645,
+    "mean_std_frac": 0.3678634613752365,
+    "accuracy": 0.221875,
+    "f1": NaN,
+    "recon": 0.0,
+    "semantic_utility": 0.15531249791383744,
+    "task_loss": 2.2283214807510374,
+    "recon_loss": 1.2908915162086487,
+    "prior_loss": 0.0
+  },
+  {
+    "episode": 1,
+    "reward": -3.66963435292244,
+    "actor_loss": -0.10696188285947983,
+    "critic_loss": 11.566561222076416,
+    "entropy": 17.789783477783203,
+    "clip_frac": 0.550000011920929,
+    "mean_std_frac": 0.36786048114299774,
+    "accuracy": 0.51875,
+    "f1": NaN,
+    "recon": 0.0,
+    "semantic_utility": 0.3631249964237213,
+    "task_loss": 1.564744782447815,
+    "recon_loss": 1.9388360977172852,
+    "prior_loss": 0.0
+  }
+]

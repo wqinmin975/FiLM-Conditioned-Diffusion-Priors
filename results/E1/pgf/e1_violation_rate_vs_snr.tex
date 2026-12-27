@@ -1,0 +1,27 @@
+\begin{tikzpicture}
+  \begin{axis}[
+    width=0.85\linewidth, height=6cm,
+    xlabel={SNR (dB)}, ylabel={Constraint Violation Rate ↓},
+    grid=major, legend pos=north west,
+    mark=circle, line width=0.8pt,
+  ]
+    \addplot coordinates {(-5.0,1.0000) (0.0,1.0000) (5.0,1.0000) (10.0,1.0000) (15.0,1.0000) (20.0,1.0000) (25.0,1.0000)};
+    \legend{B1_DeepJSCC}
+    \addplot coordinates {(-5.0,1.0000) (0.0,1.0000) (5.0,1.0000) (10.0,1.0000) (15.0,1.0000) (20.0,1.0000) (25.0,1.0000)};
+    \legend{B2_SC_VAE}
+    \addplot coordinates {(-5.0,1.0000) (0.0,1.0000) (5.0,1.0000) (10.0,1.0000) (15.0,1.0000) (20.0,1.0000) (25.0,1.0000)};
+    \legend{B3_GAN_SC}
+    \addplot coordinates {(-5.0,0.9983) (0.0,0.9987) (5.0,0.9977) (10.0,0.9983) (15.0,0.9983) (20.0,0.9990) (25.0,0.9997)};
+    \legend{B4_DM_DeepJSCC_noCSI}
+    \addplot coordinates {(-5.0,0.9983) (0.0,0.9987) (5.0,0.9977) (10.0,0.9983) (15.0,0.9983) (20.0,0.9990) (25.0,0.9997)};
+    \legend{B5_FALCON}
+    \addplot coordinates {(-5.0,1.0000) (0.0,1.0000) (5.0,1.0000) (10.0,1.0000) (15.0,1.0000) (20.0,1.0000) (25.0,1.0000)};
+    \legend{B6_Greedy}
+    \addplot coordinates {(-5.0,0.9980) (0.0,0.9973) (5.0,0.9977) (10.0,0.9973) (15.0,0.9983) (20.0,0.9987) (25.0,0.9997)};
+    \legend{B7_DRL_only}
+    \addplot coordinates {(-5.0,1.0000) (0.0,1.0000) (5.0,1.0000) (10.0,1.0000) (15.0,1.0000) (20.0,1.0000) (25.0,1.0000)};
+    \legend{B8_MPC_only}
+    \addplot coordinates {(-5.0,0.9983) (0.0,0.9987) (5.0,0.9977) (10.0,0.9983) (15.0,0.9983) (20.0,0.9990) (25.0,0.9997)};
+    \legend{Ours}
+  \end{axis}
+\end{tikzpicture}

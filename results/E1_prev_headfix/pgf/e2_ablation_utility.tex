@@ -1,0 +1,12 @@
+\begin{tikzpicture}
+  \begin{axis}[
+    width=0.9\linewidth, height=6cm,
+    ylabel={Semantic Utility ↑}, x tick label style={rotate=30, anchor=east},
+    ybar=0.4pt, bar width=14pt, grid=major,
+  ]
+    \addplot coordinates {(0,0.5630) (1,0.5088) (2,0.5850) (3,0.4981) (4,0.5716) (5,0.5715) (6,0.5715) (7,0.5712) (8,0.5712)};
+    \addlegendentry{Ablation variant}
+    xtick={0, 1, 2, 3, 4, 5, 6, 7, 8},
+    xticklabels={B1_DeepJSCC, B2_SC_VAE, B3_GAN_SC, B4_DM_DeepJSCC_noCSI, B5_FALCON, B6_Greedy, B7_DRL_only, B8_MPC_only, Ours},
+  \end{axis}
+\end{tikzpicture}

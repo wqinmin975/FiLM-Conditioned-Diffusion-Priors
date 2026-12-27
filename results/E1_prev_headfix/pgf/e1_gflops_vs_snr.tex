@@ -1,0 +1,27 @@
+\begin{tikzpicture}
+  \begin{axis}[
+    width=0.85\linewidth, height=6cm,
+    xlabel={SNR (dB)}, ylabel={GFLOPs ↓},
+    grid=major, legend pos=north west,
+    mark=circle, line width=0.8pt,
+  ]
+    \addplot coordinates {(-5.0,0.0003) (0.0,0.0003) (5.0,0.0003) (10.0,0.0003) (15.0,0.0003) (20.0,0.0003) (25.0,0.0003)};
+    \legend{B1_DeepJSCC}
+    \addplot coordinates {(-5.0,0.0003) (0.0,0.0003) (5.0,0.0003) (10.0,0.0003) (15.0,0.0003) (20.0,0.0003) (25.0,0.0003)};
+    \legend{B2_SC_VAE}
+    \addplot coordinates {(-5.0,0.0003) (0.0,0.0003) (5.0,0.0003) (10.0,0.0003) (15.0,0.0003) (20.0,0.0003) (25.0,0.0003)};
+    \legend{B3_GAN_SC}
+    \addplot coordinates {(-5.0,0.0003) (0.0,0.0003) (5.0,0.0003) (10.0,0.0003) (15.0,0.0003) (20.0,0.0003) (25.0,0.0003)};
+    \legend{B4_DM_DeepJSCC_noCSI}
+    \addplot coordinates {(-5.0,0.0003) (0.0,0.0003) (5.0,0.0003) (10.0,0.0003) (15.0,0.0003) (20.0,0.0003) (25.0,0.0003)};
+    \legend{B5_FALCON}
+    \addplot coordinates {(-5.0,0.0003) (0.0,0.0003) (5.0,0.0003) (10.0,0.0003) (15.0,0.0003) (20.0,0.0003) (25.0,0.0003)};
+    \legend{B6_Greedy}
+    \addplot coordinates {(-5.0,0.0003) (0.0,0.0003) (5.0,0.0003) (10.0,0.0003) (15.0,0.0003) (20.0,0.0003) (25.0,0.0003)};
+    \legend{B7_DRL_only}
+    \addplot coordinates {(-5.0,0.0003) (0.0,0.0003) (5.0,0.0003) (10.0,0.0003) (15.0,0.0003) (20.0,0.0003) (25.0,0.0003)};
+    \legend{B8_MPC_only}
+    \addplot coordinates {(-5.0,0.0003) (0.0,0.0003) (5.0,0.0003) (10.0,0.0003) (15.0,0.0003) (20.0,0.0003) (25.0,0.0003)};
+    \legend{Ours}
+  \end{axis}
+\end{tikzpicture}

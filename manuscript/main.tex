@@ -1,0 +1,1794 @@
+% =====================================================================
+% FiLM-Conditioned Diffusion Priors for Range-Null Latent Reconstruction
+%         in Low-Altitude Semantic Wireless Links
+% TMLCN position/framework paper, organised around three ML pillars:
+%   (P1) conditional identifiability / generalization under range-null coupling
+%   (P2) FiLM conditioning as a denoising-trajectory mechanism
+%   (P3) hybrid-action PPO coupling diagnostics (negative result)
+% The paper is deliberately positioned as a position/framework contribution:
+% it claims no new architecture, no allocation-policy gain and no task gain.
+% Empirical evidence is the E12 held-out campaign (three seeds, disjoint test
+% split, Holm-adjusted paired tests). Earlier E1 training-split figures are
+% superseded and retained only in the audit memo. Claims not covered by E12
+% are marked as analytic or pending in the text.
+% =====================================================================
+\documentclass[journal,10pt]{IEEEtran}
+
+\usepackage{amsmath,amssymb,booktabs,graphicx,hyperref,url}
+\usepackage{textcomp}
+\sloppy
+\graphicspath{{../results/E12_heldout/figures/}{../results/E1/figures/}{./figures/}}
+
+\hyphenation{semantic diffusion receiver allocation}
+
+\title{FiLM-Conditioned Diffusion Priors for Range--Null Latent Reconstruction in Low-Altitude Semantic Wireless Links}
+
+\author{Qinmin Wang, Zixin Wang, Liang Han, Yonghui Zi, and Jingyu Lin%
+\thanks{Q. Wang and Y. Zi are with the School of Computer Science and
+Artificial Intelligence, Guangdong University of Science and Technology,
+Dongguan, China (e-mail: wangqinmin@gdust.edu.cn; ziyonghui@gdsu.edu.cn).
+ORCID: Q. Wang, 0009-0006-0447-0482.}%
+\thanks{Z. Wang and L. Han are with the College of Electronic and
+Communication Engineering, Tianjin Normal University, Tianjin, China
+(e-mail: 396514839@qq.com; hanliang@tjnu.edu.cn). ORCID: Z. Wang,
+0009-0006-7807-3666; L. Han, 0000-0002-8281-9794.}%
+\thanks{J. Lin is with the Dongguan Xinda Integrated Innovation Research
+Institute, Dongguan, China (e-mail: linjy12@163.com). ORCID:
+0009-0000-5524-4684.}%
+\thanks{Corresponding author: Jingyu Lin.}%
+\thanks{This work was supported by the Research Fund Project of Guangdong
+University of Science and Technology under Grant No. GKY-2025BSQDK-46.}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Under a transmission budget, a low-altitude UAV receiver observes only a
+noisy linear projection $Y_R=Az_R+\eta_R$ of the source latent and must
+synthesize the complementary null-space component $z_N$ from a conditional
+prior $p_\theta(z_N\mid\tilde Z_R,\mathbf c)$; this is a conditional
+generative inverse problem whose learnability on the never-observed subspace
+is usually assumed rather than analysed. This is a position and framework
+paper on that problem, not a system paper: it proposes no new architecture
+and claims no resource-allocation or task-performance gain. We make three
+contributions. First, we define a conditional identifiability gap
+$\Delta(\theta)$ between the learned and the ideal null conditional mean,
+bound it by range-noise propagation, condition-distribution shift and
+approximation terms, anchor the total reconstruction MSE to it, and pair each
+term with an estimable surrogate and a diagnostic protocol. Second, we
+specify step-level observables of a FiLM-conditioned denoising trajectory
+that test whether conditioning learns an SNR-dependent range--null trust
+allocation. Third, we analyse the discrete--continuous coupling of a
+hybrid-action PPO allocator and report a coupling diagnosis: the sampled keep
+mask never enters the forward path, and on held-out data the allocation
+variants differ in reconstruction in the direction of their resource use but
+without a significant gain at three seeds, and without an equal-budget
+comparison. On a held-out test split (three seeds, Holm-adjusted paired
+tests), the conditioned receiver ties the SC-VAE baseline in reconstruction
+quality (Recon.\ 0.102 versus 0.101), leaves more range- and null-subspace
+error than the autoencoder baselines, and shows no measurable effect of
+zeroing the channel condition at inference ($\Delta\mathrm{Recon}=-0.0015$,
+$p=0.87$); we report these as negative results and keep the three pillars as
+falsifiable diagnostic protocols rather than validated remedies.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Conditional diffusion, generative inverse problems, identifiability,
+range--null decomposition, FiLM conditioning, Wasserstein distance, data
+consistency, hybrid-action reinforcement learning, low-altitude wireless
+networks.
+\end{IEEEkeywords}
+
+%=====================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Low-altitude wireless networks (LAWN) connect UAVs performing search-and-rescue,
+inspection, surveillance and relay missions to ground stations or edge nodes. The
+link is intermittent, subject to Rician/Rayleigh fading, Doppler and CSI
+estimation error, while on-board power, bandwidth and compute are constrained and
+mission utility depends on semantic content rather than bit-exact reproduction.
+Under a fixed transmission budget, a portion of the source latent cannot be sent
+and the receiver must reconstruct the source from what arrives; conventional
+separated source--channel coding does not exploit the redundancy of the source
+statistics for this missing portion.
+
+What makes this reconstruction problem interesting for machine learning is not
+that a diffusion model can be plugged into a latent. A rank-$r$ orthogonal
+projection splits the encoder latent $z\in\mathbb R^d$ into a transmitted range
+component $z_R=P_Rz$ and an untransmitted null component $z_N=P_Nz$. The
+receiver observes only the noisy range measurement
+\begin{equation}
+Y_R=Az_R+\eta_R,\qquad \tilde Z_R=A^{\mathsf T}Y_R,
+\label{eq:rangeobs}
+\end{equation}
+and must synthesize $z_N$ from a conditional prior
+$p_\theta(z_N\mid\tilde Z_R,\mathbf c)$, where $\mathbf c$ collects channel-side
+conditions such as SNR, channel type and noise level. This is a conditional
+generative inverse problem. First, it has \emph{partial identifiability}: $z_N$
+lies in the null space of $A$ and is never observed, so recovery rests on how
+the learned prior couples the noisy range observation with the source
+statistics. Second, it has a \emph{condition-distribution shift}: the training
+condition used in the current implementation is diagnostic (it contains an
+oracle CSI-error magnitude, a scenario-assigned channel type and a fixed
+Doppler), whereas a deployed receiver has none of these, and the range
+observation itself carries channel noise. Third, a \emph{non-differentiable
+sampling step} separates the generative receiver from any upstream resource
+allocator, so a reinforcement-learning allocator cannot back-propagate through
+the receiver it is meant to serve.
+
+FALCON is therefore best read as an analysable, intervenable instance of this
+conditional inverse problem, used to ask three machine-learning questions that
+the wireless setting makes concrete:
+\begin{enumerate}
+\item \emph{Identifiability and generalisation.} Under range--null coupling,
+when is the conditional prior's null-subspace mean identifiable from a noisy
+range observation; how do range-noise propagation, condition-distribution shift
+and approximation error contribute to a conditional identifiability gap
+$\Delta(\theta)$; and how does the gap behave when the condition leaves its
+training SNR support?
+\item \emph{Trajectory mechanism of FiLM conditioning.} Does per-layer affine
+conditioning learn an SNR-dependent range--null trust allocation---leaning on
+the prior at low SNR and on the observation at high SNR---and can this be read
+off the geometry of the reverse trajectory rather than only from an end-to-end
+ablation?
+\item \emph{Hybrid-action coupling.} When the allocator emits a discrete keep
+mask together with continuous allocation ratios, how does the discrete choice
+change the continuous policy's likelihood scale and gradient variance, and
+does the standard hybrid PPO ratio remain a sound learning signal when the
+receiver's sampling step is non-differentiable?
+\end{enumerate}
+
+\paragraph{Position of this paper.} This is a position and framework paper,
+not a system paper. Our thesis is that the three questions above determine
+whether conditional diffusion receivers for low-altitude links can be trusted,
+and that each can be posed sharply enough to be tested; the FALCON
+implementation is the apparatus that makes them concrete and is released so
+that the diagnostics can be reproduced. We therefore claim neither a new
+receiver architecture nor an allocation-policy or task-performance advantage.
+What the paper offers is (i) an analytic notion of what the null-subspace
+prior can recover, anchored to the reconstruction error; (ii) trajectory
+observables that turn FiLM conditioning from an implementation detail into a
+mechanism hypothesis; and (iii) a coupling diagnosis with a precisely scoped
+negative result for the hybrid-action allocator. Each claim is stated with
+the evidence that would falsify it. On held-out data (Sec.~\ref{sec:results})
+the allocation variants B6--B8 and the full model emit different power,
+bandwidth and compute and their reconstruction differs in the direction of
+resource use, but not significantly at three seeds and without an equal-budget
+comparison; a forward-path audit by code reading shows that the policy's
+discrete keep mask is not consumed by the environment, which recomputes the
+mask from the saliency ranking. The allocator is therefore treated as a
+coupling-diagnosis object, not as a validated component, and the multimodal
+encoder and saliency gate are part of the harness rather than a claimed
+contribution.
+
+The three claims are:
+\begin{itemize}
+\item \textbf{Claim 1: identifiability and generalisation of a conditional
+diffusion prior under range--null coupling.} We cast null-subspace synthesis
+as a conditional generative inverse problem and define the conditional
+identifiability gap $\Delta(\theta)$ between the learned conditional mean
+$m_\theta(\tilde Z_R,\mathbf c)$ and the ideal null conditional mean
+$m^*(Z_R,\mathbf c)$. Proposition~2 bounds $\Delta(\theta)$ by three
+interpretable terms---range-noise propagation $2L_R^2r\sigma^2$, a
+condition-distribution shift $4L_c^2W_2^2(p_{\mathrm{train}},p_{\mathrm{dep}})$,
+and an approximation term $4\varepsilon_{\mathrm{approx}}^2$---and pairs each
+term with an estimable surrogate (the noise-amplification proxy $\hat\kappa$,
+an empirical $\widehat W_2^2$, and a conditional-mean residual), while
+Proposition~3 anchors the total reconstruction MSE to $\Delta(\theta)$. We
+further specify a diagnostic protocol: per-SNR gap decomposition, condition
+coverage versus null MSE, and leave-one-SNR-out generalisation.
+\emph{Evidence:} Propositions~1--3 are analytic. On the held-out three-seed
+test the prediction is not supported: the conditioned receiver ties the
+SC-VAE baseline (Recon.\ 0.102 versus 0.101, Holm-adjusted $p=1.0$) and
+zeroing the condition at inference changes Recon.\ by $-0.0015$ (paired
+$p=0.87$). The per-SNR gap decomposition is specified but not yet executed.
+The claim would be falsified if the per-SNR gap terms fail to track held-out
+null-subspace error, or if the no-CSI receiver matches the conditioned
+receiver on held-out data; the second is what the present data show.
+\item \textbf{Claim 2: FiLM conditioning as a trajectory mechanism.} We
+describe how the channel condition $\mathbf c$ modulates the denoiser through
+FiLM and define step-level observables of the null-subspace trajectory---the
+per-step null update ratio $\alpha_t(\mathbf c)$, the conditional versus
+unconditional null-score difference projected on the null subspace, and the
+sensitivity of the FiLM parameters to individual condition components---to test
+whether the condition learns an SNR-dependent range--null trust allocation.
+A controlled FiLM-versus-concatenation ablation isolates the affine modulation
+from conditioning itself. \emph{Evidence:} mechanism definition; trajectory
+curves and ablation pending. The claim would be falsified by a flat
+$\alpha_t(\mathbf c)$ across SNR and by a FiLM-versus-concatenation gap that
+closes once the conditioning input is held fixed.
+\item \textbf{Claim 3: hybrid-action coupling diagnostics.} We give the
+action-to-allocation map actually implemented by the two-timescale allocator
+(outer MPC ceilings, inner hybrid-action PPO), analyse how the discrete keep
+mask changes the continuous policy's likelihood scale in the PPO ratio, and
+report a coupling diagnosis: the policy's discrete keep mask does not enter
+the forward path, and on held-out data the allocation variants differ in
+reconstruction in the direction of their resource use, without a significant
+gain at three seeds and without an equal-budget comparison. We replace the
+allocator performance claim with a coupling diagnosis protocol (including the
+forward-path audit D0) and design recommendations: separate clip coefficients,
+a condition-continuous head, and projection onto the feasible set.
+\emph{Evidence:} coupling diagnosis stated and checked on held-out data in
+Sec.~\ref{sec:results}; D0 audit done; coupling diagnostics D1--D3 and the
+equal-budget comparison D4 pending until the mask is wired into the forward
+path.
+\end{itemize}
+
+%=====================================================================
+\section{Related Work}
+\label{sec:related}
+
+\subsection{Deep JSCC and Generative Semantic Communication}
+DeepJSCC~\cite{jscc} maps source symbols directly to channel inputs and degrades
+gracefully with channel quality; DeepSC~\cite{deepsc} learns task-oriented
+semantic features for speech and text. These autoencoder-style systems are the
+reconstruction baselines B1--B2. VAE-based systems~\cite{scvae} regularize the
+latent and GAN-based variants~\cite{gansc} learn distribution-matching
+encoder--receiver pairs (B3); their decoder is one-shot, whereas FALCON uses an
+iterative conditioned diffusion prior for the missing subspace. The broader
+taxonomy and objectives are surveyed in~\cite{lusurvey}. Our difference is not
+a new backbone but an analysis question: these systems optimise a decoder end to
+end and do not ask what the generative prior can identify on an unobserved
+subspace.
+
+\subsection{Diffusion for Inverse Problems and Range--Null Restoration}
+Denoising diffusion models~\cite{diffusion} learn a noise-conditioned score.
+For linear inverse problems, the range--null decomposition is a classical
+device: DDRM~\cite{ddrm} performs posterior sampling for linear inverse problems
+with a pretrained prior, and DDNM~\cite{ddnm} splits the unknown into the range
+component fixed by the measurement and the null component generated by the
+prior, refining only the null-space content. Both assume a fixed pretrained
+prior and report empirical restoration; neither analyses how a condition on a
+\emph{noisy} range observation and a \emph{trainable} prior shift the
+identifiability of the null component, nor separates range-noise propagation
+from condition shift. In semantic communication, CommIN~\cite{commin} and
+SING~\cite{sing} pose image recovery as an inverse problem with INN-guided
+diffusion, SING explicitly targeting a null-space component; CDDM~\cite{cddm}
+places a channel-denoising diffusion module after equalisation;
+Pei et al.~\cite{peildm} distil a latent-space diffusion receiver for few-step
+denoising; Grassucci et al.~\cite{grassucci} build a receiver-side generative
+diffusion. These works operate mainly on full-latent or perceptual image
+generation. Our ML difference is Pillar~1: a conditional identifiability gap
+with an explicit decomposition into range-noise propagation,
+condition-distribution shift and approximation error, plus a generalisation
+protocol that moves the condition off its training SNR support.
+
+\subsection{Conditioning in Diffusion Models: FiLM and Guidance}
+Conditional diffusion models inject a condition through additive embeddings,
+classifier-free guidance~\cite{cfg}, or feature-wise affine modulation. The FiLM
+layer~\cite{film} applies a per-layer affine transform
+$h\mapsto\gamma(\mathbf c)\odot h+\beta(\mathbf c)$ to intermediate features
+and was introduced for visual reasoning; in a diffusion denoiser it modulates
+every reverse step. Existing communication works use FiLM or conditioning
+empirically and stop at an end-to-end ablation. Our ML difference is Pillar~2:
+we treat FiLM conditioning as a trajectory-level mechanism and ask whether
+$\gamma_f(\mathbf c),\beta_f(\mathbf c)$ learn an SNR-dependent range--null
+trust allocation, measured by the per-step null update ratio, the conditional
+null-score difference projected on the null subspace, and the sensitivity of the
+FiLM parameters to individual condition components, with a controlled
+FiLM-versus-concatenation ablation.
+
+\subsection{Hybrid-Action Reinforcement Learning in Wireless Allocation}
+Mixed discrete--continuous actions arise naturally in wireless resource
+allocation: channel or link selection is discrete while power and bandwidth are
+continuous. Layered and dual-agent designs pair a discrete and a continuous
+policy~\cite{hybriduav}, and recent UAV-swarm work augments hybrid PPO with
+action masking for hard constraints~\cite{mahppo}. MPC~\cite{mpc} provides
+recursive feasibility over a horizon and PPO~\cite{ppo} learns fast-timescale
+hybrid policies; UAV air-to-ground links use LoS/NLoS probabilities,
+Rician/Rayleigh small-scale fading and Doppler~\cite{uavchan}, and the image
+backend is VisDrone~\cite{visdrone}. These works report allocation gains on
+their own semantics receivers; none examines how a discrete keep mask that
+changes the generative receiver's null subspace couples with the continuous
+allocation policy in the PPO ratio. Our ML difference is Pillar~3: an
+action-coupling analysis of the implemented hybrid action, reported as a
+coupling diagnosis tied to the D0 forward-path audit rather than as an
+allocation gain.
+
+%=====================================================================
+\section{System Model}
+\label{sec:model}
+
+\subsection{Notation and Scenario}
+Consider a LAWN with $N=4$ UAVs, each producing $M=3$ modalities
+$m\in\{\mathrm{image,text,telemetry}\}$, transmitting to a ground station.
+The $N\times M=12$ physical links are sampled into a minibatch of size $B=64$
+for training; the state and policy are aggregated across this minibatch rather
+than being one policy per link. Let $x_{n,m}$ denote the source,
+$z_{n,m}=E_\theta(x_{n,m})\in\mathbb{R}^{d}$ the encoder latent, $y_{n,m,t}$ the
+received signal, and $\tilde z_{n,m}$ the receiver latent estimate. The channel
+coefficient and noise are $h_{n,m,t}$ and $\eta_{n,m,t}$.
+
+\subsection{Channel Model}
+The transmitted symbols experience
+\begin{equation}
+y_{n,m,t}=h_{n,m,t}\,s_{n,m,t}+\eta_{n,m,t},\qquad
+\eta_{n,m,t}\sim\mathcal{CN}(0,\sigma^2),
+\end{equation}
+with received SNR
+\begin{equation}
+\gamma_{n,m,t}=\frac{p_{n,m,t}|h_{n,m,t}|^2}{\sigma^2}.
+\end{equation}
+Small-scale fading mixes Rician LoS (Rician $K=3$), Rayleigh NLoS and AWGN states;
+the physical layer is OFDM (64-FFT, 15~kHz subcarrier spacing, QPSK). CSI
+estimation error has standard deviation $0.05$. No stochastic condition dropout
+is applied during training; the unconditional no-CSI baseline omits the entire
+condition, and an inference-only condition zeroing (no retraining) is used to
+measure the sensitivity of the trained receiver to its conditioning input.
+
+The receiver condition in the current implementation is a \emph{diagnostic}
+condition, not a deployable one. The diagnostic vector
+\begin{equation}
+\mathbf c^{\mathrm{diag}}_{n,m,t}=[|\hat h|,\ \gamma,\ \sigma^2,\ \mathrm{onehot}(\mathrm{type})_{1:3},\ \nu,\ \|\hat h-h\|],
+\end{equation}
+contains the pilot estimate $\hat h$, the effective SNR $\gamma$, the noise
+variance $\sigma^2$, the one-hot channel type, the Doppler $\nu$, and the
+oracle CSI-error magnitude. Table~\ref{tab:cond} lists each component, its
+source, whether the receiver can obtain it, and whether the current implementation
+uses a ground-truth quantity.
+\begin{table}[t]
+\caption{Diagnostic condition components: source, receiver availability, and
+current use of ground truth.}
+\label{tab:cond}
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Component & Source & Receiver-available & Uses truth now \\
+\midrule
+$|\hat h|$ & pilot estimate & yes (estimated) & no \\
+$\gamma$ & allocated SNR & no (contains $p$) & yes \\
+$\sigma^2$ & noise variance & yes (estimate) & no \\
+one-hot(type) & scenario label & no (assigned) & yes \\
+$\nu$ Doppler & scenario & no (fixed $0$) & yes \\
+$\|\hat h-h\|$ & true CSI & no (oracle) & yes \\
+\bottomrule
+\end{tabular}
+\end{table}
+The channel type is assigned by the scenario rather than estimated, the SNR
+contains the allocated power $p$ not directly observed by the receiver, the
+Doppler is fixed at zero, and the CSI-error magnitude requires the true $h$.
+
+\textbf{Warning: the condition in every reported run is diagnostic, not
+deployable; the conditioning numbers must not be read as a deployable gain.}
+Six of the eight condition dimensions depend on quantities the receiver does
+not have in deployment: the effective SNR $\gamma$ contains the allocated
+power and the true channel, the three one-hot channel-type dimensions are
+assigned by the scenario, the Doppler is fixed at $0$ rather than estimated,
+and $\|\hat h-h\|$ requires the true channel (oracle). Only $|\hat h|$ and
+$\sigma^2$ are receiver-obtainable estimates. The expected effect of a
+deploy-conditioned variant is qualitatively as follows. (a) The
+condition-distribution shift term of Proposition~2,
+$4L_c^2W_2^2(p_{\mathrm{train}},p_{\mathrm{dep}})$, increases by the squared
+distance between the assigned and the estimated condition marginals---for
+instance an SNR estimation error of order $0.5$--$1$~dB plus the removal of
+the oracle CSI-error coordinate---so the diagnostic-conditioned gap reported
+here is a lower-range estimate of the deployable gap. (b) The range-noise
+propagation term $2L_R^2r\sigma^2$ is unaffected by the condition and sets the
+floor of the bound. (c) On the held-out E12 data the
+conditioned-versus-unconditional gap is null (Recon.\ $0.102$ vs $0.104$,
+$\Delta=-0.0015$ when the condition is zeroed at inference); whether a
+deploy-conditioned receiver behaves differently is not established here and is
+the first item of Sec.~\ref{sec:followup}.
+
+\subsection{Reconstruction Objective}
+The framework uses a hybrid score
+\begin{equation}
+U_s(\tilde x)=\alpha\,U_{\mathrm{task}}(\tilde x)
++\beta\,U_{\mathrm{recon}}(\tilde x),\qquad \alpha+\beta=1,
+\end{equation}
+with $\alpha=0.7$, $\beta=0.3$. $U_{\mathrm{recon}}=1-D(\tilde x,x)$, where $D$
+is the normalized feature-space mean-squared distortion, is the reconstruction
+term targeted by this work. $U_{\mathrm{task}}$ is an encoder-side auxiliary
+diagnostic (Sec.~\ref{sec:results}); it is computed on the encoder latent $z$
+and does not traverse the channel or the receiver. Because the task head is not
+converged, $U_{\mathrm{task}}$ is approximately constant across SNR and the
+reported score is driven mainly by the reconstruction term. The allocator
+reward below uses $U_{\mathrm{recon}}$; the $\alpha=0.7$ task weight is retained
+only to provide an auxiliary training regularizer, while the reported evaluation
+and the allocator reward rest on the reconstruction term. The $\alpha/\beta$
+values are a training-stage weighting choice, not a claim that the task term
+carries the reported performance; none of the reported conclusions depends on
+$U_{\mathrm{task}}$.
+
+\subsection{Allocation Variables and Constraints}
+Let $p_{n,m,t}$, $b_{n,m,t}$, $k_{n,m,t}$, $f_{n,m,t}$ denote allocated power,
+bandwidth, feature budget and compute, and $q^{(j)}_{n,m,t}\in\{0,1\}$ the
+feature keep mask. $Q_{n,t}$ is the queue backlog, $e_{n,t}$ battery energy,
+$T_{n,m,t}$ waiting delay. The per-link achievable rate (bits/s) is
+$R_{n,m,t}=N_{\mathrm{sc}}\Delta f\,b_{n,m,t}\log_2(1+\gamma_{n,m,t})$,
+where $\Delta f=15$~kHz is the subcarrier spacing, $N_{\mathrm{sc}}=64$ the FFT
+size, and $b_{n,m,t}$ the bandwidth fraction; bandwidth enters the queue/backlog
+dynamics through $R_{n,m,t}$, rather than only through SNR. The projections $P_R,P_N$ are fixed rank-$r_{\max}=16$ orthogonal projectors;
+they are not reselected per link. The feature budget $k_{n,m,t}\le K_{\max}=16$
+controls how many retained coordinates and which rate a link uses, but does not
+change $P_R$. The transmitted range count is
+$r_{n,m,t}=\min(k_{n,m,t},r_{\max})$, so a link cannot transmit more range
+coordinates than its retained budget $k$. The keep mask $q$ is the discrete
+version of that selection, with $\sum_j q^{(j)}_{n,m,t}=k_{n,m,t}$. The queue
+and battery evolve as
+$Q_{n,t+1}=Q_{n,t}+a_{n,t}-R_{n,m,t}T_{n,m,t}$ and
+$e_{n,t+1}=e_{n,t}-e_{n,m,t}$, where $a_{n,t}$ is the arrival rate; a
+trajectory-continuity term is treated as a heuristic in this allocation loop. Here
+$m_{\mathrm{bits}}$ is the bits per retained coordinate, the OFDM slot carries
+$N_{\mathrm{sc}}\Delta f$ rate over the delay budget $T$, and pilot overhead is
+omitted in the current stub. The joint problem is
+\begin{align}
+\max_{\{p,b,k,f,q\}}\quad&
+\mathbb E_{\{h,\eta\}}\!\left[\sum_{n,m}U_{\mathrm{recon}}(\tilde x_{n,m,t})\mid\mathbf g_t
+\right]\\
+\text{s.t.}\quad&
+\sum_{n,m}p_{n,m,t}\le P_{\max},\;
+\sum_{n,m}b_{n,m,t}\le B_{\max},\\
+&\sum_{m}f_{n,m,t}\le C_{\mathrm{UAV},n},\;
+\gamma_{n,m,t}\ge\gamma_{\min},\\
+&0\le k_{n,m,t}\le K_{\max},\; T_{n,m,t}\le T_{\max},\\
+&e_{n,m,t}\le E_{\mathrm{batt},n},\;
+p,b,f\ge0,\; q^{(j)}_{n,m,t}\in\{0,1\},\\
+&r_{n,m,t}\,m_{\mathrm{bits}}\le R_{n,m,t}T_{n,m,t},
+\end{align}
+where the last line is the rate-feasibility constraint: the $r$ retained range
+coordinates, each encoded with $m_{\mathrm{bits}}$ bits, must fit in the bits
+delivered over the delay budget $T$.
+Budget values in the current configuration: the power ceiling is stored as the
+numeric value $P_{\max}=27$ (dBm-labelled), and the allocator output is
+normalised by it to a multiplier $p_{\mathrm{frac}}\in[0,1]$ that scales the
+noise variance ($\sigma^2=\sigma^2_0/p_{\mathrm{frac}}$) and the effective SNR
+($\gamma=\gamma_0+10\log_{10}p_{\mathrm{frac}}$). The code does not apply the
+dBm-to-watt conversion, so power enters the forward path as a relative
+multiplier against a unit-power reference, not as an absolute dBm budget; the
+bandwidth output is normalised by $B_{\max}=10$~MHz and enters the retention
+ratio as a fraction, and the compute output is normalised by
+$C_{\mathrm{UAV}}=50$~GFLOPs and sets the reverse-step budget as a fraction.
+The remaining budgets are $T_{\max}=200$~ms, $e_{n,0}=100$~energy units,
+$\gamma_{\min}=0$~dB, and $K_{\max}=16$ retained coordinates. The problem is
+nonconvex, with coupled link budgets and random fading; cross-slot coupling comes
+from energy depletion, queue backlog and trajectory continuity.
+
+The outer MPC uses a first-order linear proxy that extrapolates channel gain,
+queue backlog and battery energy over horizon $H=8$ slots. The integer keep mask
+is relaxed to the $[0,1]$ simplex, yielding a per-horizon quadratic program
+whose solution gives conservative per-link power, bandwidth and compute ceilings;
+these ceilings enter the inner PPO action space as upper bounds on the continuous
+allocation variables. The inner PPO maintains one global decision per slot, rather than a separate
+policy per link. Its 12-element state is a per-slot feature vector aggregated
+over the $4\times3=12$ links: channel quality, SNR, queue, saliency, energy,
+compute load, priority, waiting time, violation, kept ratio, last reward, and
+slot index. It outputs a $d=32$-dimensional Bernoulli keep mask over the shared
+latent (one global mask, not one mask per link) and three global continuous
+ratios $a_p,a_b,a_f\in[0,1]$. In the current implementation the per-link
+variables are derived by a deterministic ratio map against the MPC ceilings:
+$p_{n,m,t}=a_p\,\hat P^{\mathrm{MPC}}_{n,m}$,
+$b_{n,m,t}=a_b\,\hat B^{\mathrm{MPC}}_{n,m}$,
+$f_{n,m,t}=a_f\,\hat C^{\mathrm{MPC}}_{n,m}$, and the global mask $q$ is shared
+across links. The PPO does not output a separate per-link action vector; a
+per-link policy is part of the intended model and is not yet implemented. The
+policy and value networks share a 128-unit hidden
+layer; PPO uses clip ratio $0.2$, four update epochs, minibatch $64$, entropy
+coefficient $0.01$, value coefficient $0.5$, max grad-norm $0.5$, actor
+lr $3\times10^{-4}$, critic lr $10^{-3}$, discount $0.99$, GAE $\lambda=0.95$,
+initial continuous log-std $-1.0$.
+
+\subsection{Conditional Identifiability Problem}
+\label{sec:identifiability}
+Write $m^*(z_R,\mathbf c)=\mathbb E_{p_{\mathrm{data}}}[Z_N\mid Z_R=z_R,\mathbf c]$
+for the ideal null conditional mean under the true range component, and
+\begin{equation}
+m_\theta(\tilde Z_R,\mathbf c)
+=\mathbb E_{p_\theta}[Z_N\mid \tilde Z_R,\mathbf c]
+\label{eq:mtheta}
+\end{equation}
+for the mean of the learned conditional prior, which sees only the noisy range
+estimate. The conditional identifiability gap is
+\begin{equation}
+\Delta(\theta)=\mathbb E\big\|m_\theta(\tilde Z_R,\mathbf c)-m^*(Z_R,\mathbf c)\big\|^2,
+\label{eq:gapdef}
+\end{equation}
+where the expectation is over the source, the channel noise and a condition
+drawn from the deployment distribution $p_{\mathrm{dep}}(\mathbf c)$.
+The gap isolates the two observation-side difficulties of this inverse problem:
+the range observation is noisy ($\tilde Z_R\neq Z_R$), and the condition
+available in training differs from the one available in deployment. It is the
+pivot of Pillar~1 and is bounded in Sec.~\ref{sec:theory}; it differs from the
+total reconstruction MSE by the sampling variance $\sigma_\theta^2$ of the
+generative prior and the conditional variance $\sigma_{\mathrm{data}}^2$ of the
+data (Proposition~3).
+
+%=====================================================================
+\section{FALCON: A Diagnostic Framework}
+\label{sec:framework}
+
+FALCON is the reference instantiation and diagnostic harness for the three
+claims of Sec.~\ref{sec:intro}; it is presented as an analysable instance of
+the conditional inverse problem, not as a proposed system.
+Table~\ref{tab:pillars} maps each claim to its object, observable and evidence
+status. Sec.~\ref{sec:enc} describes the encoder;
+Sec.~\ref{sec:receiver} instantiates the conditional generative inverse problem
+(Pillar~1); Sec.~\ref{sec:film} defines the trajectory observables of FiLM
+conditioning (Pillar~2); Sec.~\ref{sec:alloc} gives the implemented
+hybrid-action map and the coupling diagnostics (Pillar~3).
+
+\begin{table}[t]
+\caption{Three pillars: object, observable, and evidence status.}
+\label{tab:pillars}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{0.55cm}p{1.8cm}p{3.3cm}p{1.9cm}@{}}
+\toprule
+ & Object & Observable & Status \\
+\midrule
+P1 & Identifiability of the conditional prior &
+$\Delta(\theta)$ terms, coverage versus null MSE, leave-one-SNR-out &
+Analytic; held-out conditioning probe null; gap diagnostics pending \\
+P2 & FiLM trajectory mechanism &
+$\alpha_t(\mathbf c)$, null-score difference, condition-component sensitivity &
+Definition; fixed-step probe lead; curves pending \\
+P3 & Hybrid-action coupling &
+$q$-flip log-prob shift, gradient variance ratio, separate clip &
+D0 audit done (mask unwired); held-out variants differ with resource use, n.s.; D1--D4 pending \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Multimodal Encoder and Saliency Gate}
+\label{sec:enc}
+Each modality has a lightweight head; features are fused to $z\in\mathbb{R}^{d}$
+($d=32$). The fused latent is layer-normalized to a zero-mean, unit-variance
+scale before the saliency gate and receiver, so the diffusion prior and the
+reconstruction MSE operate on a non-degenerate latent scale. A saliency selector
+returns a soft keep/drop mask from $|z|$, with top-$k$ hardening at test time.
+The task head reads the encoder semantic latent $z$; the receiver estimate
+$\tilde z$ is used only for reconstruction. The training objective uses
+class-weighted cross-entropy with balanced sampling, active during training
+only, so evaluation remains on the natural class prior. The encoder is part of
+the harness and is not claimed as a contribution.
+
+\subsection{Range--Null Conditional Diffusion as a Conditional Generative Inverse Problem}
+\label{sec:receiver}
+A rank-$r$ ($r=16$) orthogonal projection splits $z_R=P_Rz$ (transmitted) and
+$z_N=P_Nz$ (untransmitted). The range observation $Y_R=Az_R+\eta_R$ is conveyed
+over the channel and the receiver forms $\tilde Z_R=A^{\mathsf T}Y_R$; the null
+component is synthesized by the conditional prior
+$p_\theta(z_N\mid\tilde Z_R,\mathbf c)$. This is the conditional generative
+inverse problem of Sec.~\ref{sec:intro}: the range component is fixed by the
+measurement, the null component by the learned prior, and the two are coupled
+only through the condition $(\tilde Z_R,\mathbf c)$.
+
+The denoiser is a two-hidden-layer MLP (rather than a U-Net, given the 32-d
+latent): the noise target is the forward-process added noise
+($\varepsilon$-prediction), and the prior is trained with the DDPM
+noise-prediction MSE. Time steps are encoded by an embedding layer; the channel
+condition $\mathbf c$ enters through the FiLM layer defined in
+Sec.~\ref{sec:film}. Reverse sampling uses the ancestral DDPM update with a
+per-step posterior variance; the forward schedule runs $100$ steps, while the
+reverse step count is SNR-adaptive ($20$ steps at $-5$~dB, $5$ steps at
+$25$~dB). After every reverse step the range component is projected back onto
+the received observation (hard data consistency). To keep the reverse chain
+finite when the denoiser is undertrained, the predicted noise, the one-step
+estimate and the iterate are clamped to bounded ranges, and a final non-finite
+guard resets any non-finite iterate; this removes the low-SNR numerical blow-up
+observed with an unclamped sampler. The condition vector $\mathbf c$ is the
+diagnostic condition of Sec.~III-B; its deployable replacement and the
+resulting retrain are pending.
+
+\subsection{FiLM Conditioning and the Denoising Trajectory}
+\label{sec:film}
+The FiLM conditioning~\cite{film} is
+\begin{equation}
+\mathrm{FiLM}(z_t,\mathbf c)=\gamma_f(\mathbf c)\odot z_t+\beta_f(\mathbf c),
+\label{eq:film}
+\end{equation}
+after which the modulated latent and the time embedding are concatenated and
+passed to the MLP. To turn FiLM from an implementation detail into a testable
+mechanism, we define three trajectory observables. Let $z^{pred}_{t-1}$ be the
+denoiser's one-step estimate before the hard range projection, and let
+$\tilde z_{t}$ be the iterate after projection. (i) The \emph{per-step null
+update ratio}
+\begin{equation}
+\alpha_t(\mathbf c)=
+\frac{\|P_N(z^{pred}_{t-1}-\tilde z_t)\|}
+{\|P_N(z^{pred}_{t-1}-\tilde z_t)\|+\|P_R(z^{pred}_{t-1}-\tilde z_t)\|+\epsilon}
+\label{eq:alpha}
+\end{equation}
+measures how much of each proposed reverse step lands in the null subspace.
+(ii) With the conditional score
+$s_\theta(z_t,t,\mathbf c)=-\epsilon_\theta(z_t,t,\mathbf c)/\sqrt{1-\bar\alpha_t}$,
+the \emph{conditional null-score difference}
+\begin{equation}
+D_t(\mathbf c)=\big\|P_N\big(s_\theta(z_t,t,\mathbf c)-s_\theta(z_t,t,\varnothing)\big)\big\|
+\label{eq:scorediff}
+\end{equation}
+projects the effect of conditioning onto the null subspace. (iii) The
+\emph{condition-component sensitivity} of the FiLM parameters is
+\begin{equation}
+S_j=\mathbb E\Big[\big\|\tfrac{\partial\gamma_f}{\partial c_j}\big\|^2
++\big\|\tfrac{\partial\beta_f}{\partial c_j}\big\|^2\Big]^{\frac12},
+\label{eq:sens}
+\end{equation}
+complemented by the permutation importance
+$P_j=\mathbb E\|m_\theta(\tilde Z_R,\mathbf c)-m_\theta(\tilde Z_R,\mathbf c^{(j)})\|^2$,
+where $\mathbf c^{(j)}$ has component $j$ resampled from its marginal. The
+mechanism hypothesis is that an SNR-aware range--null trust allocation shows up
+as $\alpha_t(\mathbf c)$ decreasing with SNR, $D_t(\mathbf c)$ concentrated on
+the null subspace at low SNR, and $S_j$ concentrated on the SNR and
+noise-variance components. The controlled ablation replaces
+Eq.~\eqref{eq:film} by concatenation, $\epsilon_\theta([z_t;e_t;\mathbf c])$,
+with the same denoiser capacity and schedule. None of these observables has
+been computed yet; they are the Pillar~2 protocol of Sec.~\ref{sec:p2}.
+
+\textbf{Reverse sampling with FiLM conditioning and hard data consistency.}
+(1) Initialise $z_T\sim\mathcal N(0,I)$ and the range anchor
+$A^{\mathsf T}Y_R$. (2) For $t=T,\dots,1$: form
+$h_t=\gamma_f(\mathbf c)\odot z_t+\beta_f(\mathbf c)$; predict $\hat\epsilon_t$
+from $h_t$ and the time embedding; take one ancestral DDPM step to obtain
+$z^{pred}_{t-1}$; record $\alpha_t(\mathbf c)$ and $D_t(\mathbf c)$; enforce
+$\tilde z_{R,t-1}=A^{\mathsf T}Y_R$ and $\tilde z_{N,t-1}=P_Nz^{pred}_{t-1}$,
+then set $\tilde z_{t-1}=\tilde z_{R,t-1}+\tilde z_{N,t-1}$; apply the clamp
+and non-finite guard. (3) Return $\tilde z=\tilde z_0$.
+
+\subsection{Hybrid-Action Allocator: Action Map and Coupling}
+\label{sec:alloc}
+The outer MPC supplies conservative per-link ceilings $\hat P^{\mathrm{MPC}}$,
+$\hat B^{\mathrm{MPC}}$, $\hat C^{\mathrm{MPC}}$; the inner PPO maintains one
+global decision per slot rather than a separate policy per link. Its 12-element
+state is a per-slot feature vector aggregated over the $4\times3=12$ links:
+channel quality, SNR, queue, saliency, energy, compute load, priority, waiting
+time, violation, kept ratio, last reward, and slot index. The action is a
+$d=32$-dimensional Bernoulli keep mask $q\in\{0,1\}^{32}$ over the shared
+latent (one global mask, not one mask per link) together with three global
+continuous ratios $a_p,a_b,a_f\in[0,1]$ drawn from a Gaussian policy (initial
+log-std $-1.0$). The \emph{implemented action-to-allocation map} is
+\begin{align}
+p_{n,m,t}&=a_p\hat P^{\mathrm{MPC}}_{n,m},\quad
+b_{n,m,t}=a_b\hat B^{\mathrm{MPC}}_{n,m},\nonumber\\
+f_{n,m,t}&=a_f\hat C^{\mathrm{MPC}}_{n,m},
+\label{eq:actionmap}
+\end{align}
+with the global mask $q$ shared across links and
+$k_{n,m,t}=\sum_j q^{(j)}$. The PPO does not output a separate per-link action
+vector, and Eq.~\eqref{eq:actionmap} does not by construction enforce the
+total-budget or rate-feasibility constraints; a feasible-set projection is
+missing. The receiver's sampler is non-differentiable, so the allocator sees
+only the scalar reward of Eq.~\eqref{eq:reward}; no gradient flows through
+$\tilde z$.
+
+Because the policy factorises as
+$\pi_\theta(q,a\mid s)=\pi_\theta(q\mid s)\,\pi_\theta(a\mid q,s)$ with a
+shared PPO ratio, a change of $q$ can rescale the continuous likelihood and the
+shared clip can be dominated by the discrete branch. We therefore define three
+coupling diagnostics: (D1) the \emph{$q$-flip log-prob shift}
+$\Lambda=\mathbb E|\log\pi_\theta(a\mid q^{(j\to1-q_j)},s)-\log\pi_\theta(a\mid q,s)|$
+over mask bits $j$ and states $s$, which equals zero when the continuous head
+ignores $q$; (D2) the \emph{gradient-variance ratio}
+$\rho=V_q/V_a$ of the discrete and continuous score-function terms within a PPO
+minibatch; and (D3) a \emph{clip comparison} between one shared clip
+coefficient and separate coefficients $(\epsilon_q,\epsilon_a)$ on the same
+trajectories. A large $\rho$ would mean that the continuous branch is
+effectively frozen by the shared clip, which is one candidate explanation for
+why the continuous allocation may not respond to the discrete branch. The
+corresponding design recommendations are: factorise the likelihood with
+separate clip coefficients, feed a summary of $q$ (kept ratio, selected
+saliency) into a condition-continuous head $\pi_\theta(a\mid q,s)$, project
+$(p,b,f)$ onto the per-link ceilings and the total-budget and
+rate-feasibility constraints, and replace the global mask by a per-link mask
+if a per-link allocator is intended.
+
+None of (D1)--(D3) has been executed yet; they are the Pillar~3 protocol of
+Sec.~\ref{sec:p3}. A forward-path audit (D0, Sec.~\ref{sec:p3}) shows that
+the continuous outputs $(a_p,a_b,a_f)$ do enter the forward path---power
+scales the noise variance and the effective SNR, bandwidth sets the retention
+ratio and hence the top-$k$ mask, and compute sets the reverse-step
+budget---whereas the sampled keep mask $q$ is never consumed: the environment
+recomputes the mask from the saliency ranking of $|z|$ over all $d$
+coordinates. The current evidence is therefore a coupling diagnosis rather than
+an allocation claim: the allocation variants emit different power, bandwidth
+and compute (on the held-out split the logged sweep-mean power is $4.50$ for
+B6, $22.23$ for B7, $9.00$ for B8 and $7.30$ for Ours; all four are nearly
+SNR-flat), their
+held-out Recon.\ follows this resource use (B7 $.186$, B8 $.126$, Ours $.102$,
+B6 $.084$) but none of the differences is significant after Holm correction
+at three seeds, the budgets are not equal, and the discrete branch cannot
+influence the reward at all. An equal-budget comparison is required before
+any allocation claim.
+
+The allocator reward is reconstruction-oriented:
+\begin{align}
+r_t={}&\sum_{n,m}U_{\mathrm{recon}}-\lambda_P\sum p-\lambda_B\sum b-\lambda_C\sum f\nonumber\\
+&-\lambda_Q\sum Q-\lambda_T[T-T_{\max}]^+-\lambda_V\,\mathrm{Violation},
+\label{eq:reward}
+\end{align}
+with $\lambda_P=\lambda_B=0.05$, $\lambda_C=0.02$, $\lambda_Q=0.10$,
+$\lambda_T=0.08$, $\lambda_V=0.20$.
+
+%=====================================================================
+\section{Theoretical Analysis}
+\label{sec:theory}
+
+\subsection{Assumptions}
+\label{sec:assume}
+\textbf{(A1)} The source, encoder and receiver induce the structure
+$X\to Z\to(Z_R,Z_N)$, where $Z_R=P_RZ$ and $Z_N=P_NZ$ are two projections of the
+\emph{same} latent $Z$ (not a generative chain). We use two condition sets: the
+receiver-observed set $(\tilde Z_R,\mathbf c)$ and the ideal data condition
+$(Z_R,\mathbf c)$, where $Z_R$ is not available at the receiver. The receiver
+observes the range measurement $Y_R=AZ_R+\eta_R$ and recovers
+$\tilde Z_R=A^{\mathsf T}Y_R$. It forms $\tilde Z=\tilde Z_R+\tilde Z_N$, and the
+null estimate is drawn from the conditioned prior
+$\tilde Z_N\sim p_\theta(z_N\mid \tilde Z_R,\mathbf c)$; $\tilde Z_N$ is
+conditionally independent of $X$ given $(\tilde Z_R,\mathbf c)$.
+\textbf{(A2)} The measurement matrix $A\in\mathbb{R}^{r\times d}$ has orthonormal
+rows ($AA^{\mathsf T}=I_r$) for the range-error bound; the general case is noted.
+\textbf{(A3)} Noise $\eta_R$ is zero-mean with covariance $\sigma^2 I_r$.
+\textbf{(A4) [Heuristic; moved to Appendix~\ref{app:a4}.]} The total-variation
+conditioning statement recorded in Appendix~\ref{app:a4} requires the extra
+assumption that the conditioned prior's conditional KL to the empirical
+conditional is no larger than that of the unconditioned prior. Because this
+is close to stipulating that the conditioned prior is already near-optimal
+and the DDPM noise-prediction objective does not minimize this KL, (A4) is
+not a premise of any proposition below; it is kept only in the appendix,
+where the statement is explicitly flagged as heuristic.
+\textbf{(A5)} The testable independence used below is $\mathbf c\perp X\mid Z_R$;
+the channel condition $\mathbf c$ carries SNR, channel type and Doppler. Because
+$\gamma$ contains the allocated power $p$, if $p$ is chosen from saliency or
+semantic content then $\mathbf c$ may carry information about $X$, in which case
+$I(X;\mathbf c\mid\tilde Z_R)>0$ and the conditioning gain cannot be attributed
+solely to prior matching. The current stub does not verify this independence;
+the conditioning-benefit statement of Appendix~\ref{app:a4} treats it as an
+additional assumption.
+
+\subsection{Necessary Condition and Receiver Information Bound}
+For an encoding with expected distortion $\mathbb E d(\tilde X,X)\le D$, write
+$R(D)=\inf_{p(z\mid x):\,\mathbb Ed\le D}I(X;Z)$. By data processing along
+$X\to Z\to\tilde Z$,
+\begin{equation}
+I(X;\tilde Z)\le I(X;Z).
+\end{equation}
+Let $I_0$ be the minimum mutual-information threshold needed for the target
+distortion or performance; the encoder must satisfy $I(X;Z)\ge I_0$, and the
+tolerable distortion is then constrained by the inverse of $R(D)$. This section
+states the retained-information necessity and a loose channel envelope; it does
+\emph{not} derive an explicit lower envelope on $R(D)$ itself.
+
+\textbf{Receiver-achievable information.} Under (A1) the receiver observes only
+$\tilde Z_R$ and $\mathbf c$, plus a prior sample $\tilde Z_N$; it never observes
+the true $Z_N$. Conditional independence gives
+$I(X;\tilde Z_N\mid\tilde Z_R,\mathbf c)=0$. Decomposing the receiver's information,
+\begin{align}
+I(X;\tilde Z)&\le I(X;\tilde Z_R)+I(X;\tilde Z_N\mid\tilde Z_R)\nonumber\\
+&\le I(X;\tilde Z_R)+I(X;\mathbf c\mid\tilde Z_R),
+\end{align}
+where the second term is information that the condition $\mathbf c$ leaks about
+$X$, not information supplied by the null prior. If additionally
+$\mathbf c\perp X\mid Z_R$ (a stronger assumption than A5), then
+$I(X;\mathbf c\mid\tilde Z_R)=0$, so the prior adds no mutual information and can
+only reduce distortion.
+
+The range term is bounded by data processing, $I(X;\tilde Z_R)\le I(Z_R;Y_R)$.
+The rank-$r$ MIMO capacity is an input-output measure of the channel, distinct
+from the source-to-latent mutual information. Under a Gaussian input approximation
+we use it only as a loose, non-exact envelope, averaged over the fading:
+\begin{equation}
+I(Z_R;Y_R)\lesssim
+\mathbb E_h\!\left[r\log_2\!\left(1+\frac{P_{\mathrm{tx}}\,|h|^2}{r\sigma^2}\right)\right],
+\end{equation}
+where $P_{\mathrm{tx}}$ is the total input power. Because the semantic latent
+$Z_R$ is not generally Gaussian, this is not an exact capacity bound; the null
+term can only come from the conditioned prior.
+
+\subsection{Orthogonal-Subspace Reconstruction Bound}
+By orthogonality of $P_R,P_N$,
+\begin{equation}
+\mathbb E\|\tilde Z-Z\|^2
+=\mathbb E\|\tilde Z_R-Z_R\|^2+\mathbb E\|\tilde Z_N-Z_N\|^2.
+\end{equation}
+
+\textbf{Proposition 1 (range error under hard and soft data consistency).}
+Let $A\in\mathbb R^{r\times d}$ have full row rank $r$ and let
+$A^{\dagger}=A^{\mathsf T}(AA^{\mathsf T})^{-1}$ be its Moore--Penrose
+pseudoinverse, so that $P_R=A^{\dagger}A=A^{\mathsf T}(AA^{\mathsf T})^{-1}A$
+and $P_N=I-P_R$ are orthogonal projectors.
+
+\emph{(a) Hard data consistency.} If every reverse step replaces the range
+component by $A^{\dagger}Y_R$, then
+\begin{equation}
+\tilde Z_R-Z_R=A^{\dagger}\eta_R,\qquad
+\|\tilde Z_R-Z_R\|^2=\eta_R^{\mathsf T}(AA^{\mathsf T})^{-1}\eta_R .
+\label{eq:harddc}
+\end{equation}
+When $A$ has orthonormal rows (A2, $AA^{\mathsf T}=I_r$), $A^{\dagger}=A^{\mathsf T}$
+and $\|\tilde Z_R-Z_R\|=\|\eta_R\|$; with zero-mean noise of covariance
+$\sigma^2I_r$ (A3) this gives $\mathbb E\|\tilde Z_R-Z_R\|^2=r\sigma^2$. For a
+general $A$ the measurement noise is amplified by $(AA^{\mathsf T})^{-1}$.
+
+\emph{(b) Soft data consistency.} Let the range estimate be the Tikhonov
+compromise between the measurement and a prior-side prediction
+$u_0\in\mathrm{range}(A^{\mathsf T})$ of the range component,
+\begin{equation}
+\tilde Z_R^{\lambda}=\arg\min_{u\in\mathrm{range}(A^{\mathsf T})}
+\ \lambda\|Au-Y_R\|^2+\|u-u_0\|^2,
+\end{equation}
+whose solution is
+$\tilde Z_R^{\lambda}=(\lambda A^{\mathsf T}A+I)^{-1}(\lambda A^{\mathsf T}Y_R+u_0)$.
+Let $A=U\Sigma V^{\mathsf T}$ be the SVD with singular values
+$\sigma_1,\dots,\sigma_r>0$, and write $z=V^{\mathsf T}Z_R$ and
+$a_0=V^{\mathsf T}u_0$ for the coordinates in $\mathrm{range}(A^{\mathsf T})$.
+Substituting $Y_R=AZ_R+\eta_R$ gives, exactly,
+\begin{equation}
+\begin{aligned}
+\tilde Z_R^{\lambda}-Z_R
+={}&V\,\mathrm{diag}\!\left(\frac{\lambda\sigma_i}{1+\lambda\sigma_i^2}\right)U^{\mathsf T}\eta_R\\
+&+V\,\mathrm{diag}\!\left(\frac{1}{1+\lambda\sigma_i^2}\right)(a_0-z).
+\end{aligned}
+\label{eq:softdc}
+\end{equation}
+When the rows of $A$ are orthonormal ($\sigma_i=1$, A2), Eq.~\eqref{eq:softdc}
+reduces to
+\begin{equation}
+\tilde Z_R^{\lambda}-Z_R
+=\frac{\lambda}{1+\lambda}\,A^{\mathsf T}\eta_R
++\frac{1}{1+\lambda}\,(u_0-Z_R).
+\label{eq:softdcorth}
+\end{equation}
+In general, each noise coefficient $\lambda\sigma_i/(1+\lambda\sigma_i^2)$
+lies in $(0,1/\sigma_i]$ and tends to $1/\sigma_i$ as $\lambda\to\infty$,
+while the prior-side coefficient tends to $0$; the hard-consistency error
+$A^{\dagger}\eta_R$ is therefore recovered in the limit. For orthonormal rows,
+with $\hat\lambda=\lambda/(1+\lambda)$ and
+$\varepsilon_{\mathrm{dc}}=\|u_0-Z_R\|$, the triangle inequality gives
+\begin{equation}
+\|\tilde Z_R^{\lambda}-Z_R\|
+\le(1-\hat\lambda)\,\varepsilon_{\mathrm{dc}}
++\hat\lambda\|A^{\mathsf T}\eta_R\|,
+\end{equation}
+and if $\eta_R$ is zero-mean, of covariance $\sigma^2I_r$, and independent of
+$(Z_R,u_0)$, the cross term vanishes and
+\begin{equation}
+\mathbb E\|\tilde Z_R^{\lambda}-Z_R\|^2
+=(1-\hat\lambda)^2\varepsilon_{\mathrm{dc}}^2+\hat\lambda^2 r\sigma^2.
+\end{equation}
+Hard data consistency is the limit $\lambda\to\infty$; finite $\lambda$ trades
+amplified projected noise against the prior-side residual
+$\varepsilon_{\mathrm{dc}}$, which is not assumed small. The results below use
+the hard-consistency, orthonormal case of part (a); under (A1) the orthogonal
+decomposition of the total MSE in Proposition~3 remains exact for any rank-$r$
+$A$.
+
+\subsection{Conditional Identifiability Gap Bound}
+\label{sec:gapbound}
+The gap $\Delta(\theta)$ of Eq.~\eqref{eq:gapdef} is the quantity that a learned
+conditional prior can actually reduce. Writing
+$e_{\mathrm{mean}}(\theta,\mathbf c)=\|m_\theta(\tilde Z_R,\mathbf c)-m^*(Z_R,\mathbf c)\|$
+we have $\Delta(\theta)=\mathbb E[e_{\mathrm{mean}}^2(\theta,\mathbf c)]$; this
+is the Euclidean mean deviation used in earlier drafts, now positioned as an
+identifiability gap rather than as a free-standing discrepancy statistic; the
+distribution-level discrepancy is measured separately by the TV and MMD
+proxies below. We keep the dimensionless TV proxy
+\begin{equation}
+\varepsilon_{\mathrm{TV}}(\theta,\mathbf c)
+=\sup_{z_R}\operatorname{TV}\!\left(p_\theta(\cdot\mid \tilde Z_R,\mathbf c),
+p_{\mathrm{data}}(\cdot\mid Z_R,\mathbf c)\right)\ge0,
+\end{equation}
+and the separate empirical RBF-MMD estimate $\varepsilon_{\mathrm{MMD}}$ on
+null features. The MMD is an empirical diagnostic and is not bounded by the
+Pinsker argument below.
+
+\textbf{Proposition 2 (identifiability gap bound).} Under (A1)--(A3), assume
+that (i) the learned conditional mean is $L_R$-Lipschitz in its range argument,
+$\|m_\theta(z_R,\mathbf c)-m_\theta(z_R',\mathbf c)\|\le L_R\|z_R-z_R'\|$;
+(ii) the conditional discrepancy map is $L_c$-Lipschitz in the condition,
+$\|(m_\theta-m^*)(z_R,\mathbf c)-(m_\theta-m^*)(z_R,\mathbf c')\|\le L_c\|\mathbf c-\mathbf c'\|$,
+uniformly in $z_R$; and (iii) the mean approximation error on the training
+condition is
+$\varepsilon_{\mathrm{approx}}^2(\theta)
+=\mathbb E_{p_{\mathrm{train}}}\|m_\theta(Z_R,\mathbf c)-m^*(Z_R,\mathbf c)\|^2$.
+Then
+\begin{align}
+\Delta(\theta)\le{}&2L_R^2\,\mathbb E\|\eta_R\|^2\nonumber\\
+&+4L_c^2\,W_2^2\!\big(p_{\mathrm{train}}(\mathbf c),p_{\mathrm{dep}}(\mathbf c)\big)
++4\varepsilon_{\mathrm{approx}}^2(\theta),
+\label{eq:gapbound}
+\end{align}
+where $W_2$ is the 2-Wasserstein distance between the training and deployment
+condition distributions and the gap expectation is taken under
+$p_{\mathrm{dep}}$. Under (A2)--(A3), $\mathbb E\|\eta_R\|^2=r\sigma^2$, so the
+first term is $2L_R^2r\sigma^2$.
+
+\emph{Proof sketch.} Insert $m_\theta(Z_R,\mathbf c)$ between the two
+conditional means and use $\|a+b\|^2\le2\|a\|^2+2\|b\|^2$. The first term is
+bounded by $2L_R^2\mathbb E\|\tilde Z_R-Z_R\|^2
+=2L_R^2\mathbb E\|A^{\mathsf T}\eta_R\|^2=2L_R^2r\sigma^2$, using (A2)--(A3)
+and $\tilde Z_R-Z_R=A^{\mathsf T}\eta_R$ from Proposition~1. For the second
+term, take an optimal coupling $(\mathbf c,\mathbf c')$ of
+$(p_{\mathrm{dep}},p_{\mathrm{train}})$ with
+$\mathbb E\|\mathbf c-\mathbf c'\|^2=W_2^2$, split the discrepancy at
+$\mathbf c'$, note that its conditional mean is the training approximation
+error, and bound its fluctuation by $L_c\|\mathbf c-\mathbf c'\|$; squaring and
+taking expectations gives $2L_c^2W_2^2+2\varepsilon_{\mathrm{approx}}^2$. The
+constants follow from the two displays. \hfill$\square$
+
+The decomposition is informative only if the Lipschitz constants are finite and
+the three terms are separately estimable. For a trained network $L_R$ and $L_c$
+are not verified, and $\varepsilon_{\mathrm{approx}}$ is not measurable
+without the ideal conditional mean, so the bound is an interpretable
+decomposition rather than a tight certificate. Each term has an operational
+counterpart that the Pillar-1 protocol (Sec.~\ref{sec:p1}) reports on
+held-out data:
+\begin{itemize}
+\item \emph{Range-noise propagation} $T_R=2L_R^2\,\mathbb E\|\eta_R\|^2=2L_R^2r\sigma^2$.
+Replace $L_R$ by the empirical noise-amplification proxy
+$\hat\kappa=\|\tilde Z_N-Z_N\|/\|\eta_R\|$; the plug-in term is
+$\hat T_R=2\hat\kappa^2\sigma^2$, where $\hat\kappa$ is the realised
+null-subspace response to measurement noise and is a proxy, not an upper bound
+on $L_R$.
+\item \emph{Condition-distribution shift}
+$T_c=4L_c^2W_2^2(p_{\mathrm{train}},p_{\mathrm{dep}})$. Replace $W_2^2$ by an
+empirical estimate $\widehat W_2^2$ between the condition marginals of the
+training and evaluation strata; for the $8$-dimensional condition, the sum of
+the exact one-dimensional $W_2^2$ over coordinates is a convenient upper
+bound, and a sliced-Wasserstein estimator is a lower-cost alternative. Replace
+$L_c$ by the empirical finite-difference slope of the discrepancy map along the
+condition components.
+\item \emph{Approximation} $T_\varepsilon=4\varepsilon_{\mathrm{approx}}^2$.
+Replace $\varepsilon_{\mathrm{approx}}^2$ by the conditional-mean residual on
+the training stratum,
+$\hat\varepsilon_{\mathrm{approx}}^2=\mathbb E\|\hat m^*(Z_R,\mathbf c)-m_\theta(Z_R,\mathbf c)\|^2$,
+where $\hat m^*$ is a nonparametric regression estimate of the ideal
+conditional mean; $\hat m^*$ carries its own estimation error, which the
+protocol reports alongside the residual.
+\end{itemize}
+The bound is informative when (i) $L_R$ and $L_c$ are finite and bounded on
+the deployment support, (ii) the three terms are comparable in magnitude so
+that no single term dominates trivially, and (iii) the shift and approximation
+terms are estimated on held-out strata. If $T_\varepsilon$ dominates, the
+bound collapses to an approximation-error statement; if $T_c$ dominates, it
+isolates the condition distribution as the generalisation bottleneck; if
+$T_R$ dominates, the range-noise coupling is the bottleneck. If the one-step
+denoiser is $L(\tau)$-Lipschitz in the range argument at noise level $\tau$
+(distinct from the SNR $\gamma$), then $L(\tau)$ enters $L_R$; the
+monotonicity of $L(\tau)$ in $\tau$ is an additional assumption, not a proved
+property.
+
+\textbf{Proposition 3 (total reconstruction error anchored to the gap).} Under
+(A1) the orthogonal decomposition is exact,
+\begin{equation}
+\mathbb E\|\tilde Z-Z\|^2
+=\mathbb E\|\tilde Z_R-Z_R\|^2+\mathbb E\|\tilde Z_N-Z_N\|^2,
+\end{equation}
+with $\mathbb E\|\tilde Z_R-Z_R\|^2=r\sigma^2$ by Proposition~1. Define the
+prior sampling variance
+$\sigma_\theta^2=\mathbb E\|\tilde Z_N-m_\theta(\tilde Z_R,\mathbf c)\|^2$,
+the data conditional variance
+$\sigma_{\mathrm{data}}^2=\mathbb E\|Z_N-m^*(Z_R,\mathbf c)\|^2$, and
+\begin{equation}
+\begin{aligned}
+C_{\mathrm{cov}}={}&2\mathbb E\langle \tilde Z_N-m_\theta,\ m_\theta-m^*\rangle\\
+&+2\mathbb E\langle \tilde Z_N-m_\theta,\ m^*-Z_N\rangle\\
+&+2\mathbb E\langle m_\theta-m^*,\ m^*-Z_N\rangle .
+\end{aligned}
+\end{equation}
+Then, exactly,
+\begin{equation}
+\mathbb E\|\tilde Z-Z\|^2=r\sigma^2+\Delta(\theta)
++\sigma_\theta^2+\sigma_{\mathrm{data}}^2+C_{\mathrm{cov}},
+\label{eq:totalgap}
+\end{equation}
+and combining with Eq.~\eqref{eq:gapbound},
+\begin{equation}
+\begin{aligned}
+\mathbb E\|\tilde Z-Z\|^2\le{}&
+r\sigma^2(1+2L_R^2)
++4L_c^2W_2^2\!\left(p_{\mathrm{train}}(\mathbf c),p_{\mathrm{dep}}(\mathbf c)\right)\\
+&+4\varepsilon_{\mathrm{approx}}^2(\theta)
++\sigma_\theta^2+\sigma_{\mathrm{data}}^2+C_{\mathrm{cov}}.
+\end{aligned}
+\end{equation}
+
+Here $m_\theta=m_\theta(\tilde Z_R,\mathbf c)$ and $m^*=m^*(Z_R,\mathbf c)$.
+The cross term $C_{\mathrm{cov}}$ is not omitted: it vanishes only under
+additional conditional-independence assumptions between the prior sampling
+deviation, the data conditional deviation and the noise, which the analysis
+does not assume. Equation~\eqref{eq:totalgap} is the anchored form of the total
+reconstruction error: the range term $r\sigma^2$, the conditional
+identifiability gap $\Delta(\theta)$ and two variance terms, with the gap
+carrying both the range-noise propagation and the condition shift.
+$\varepsilon_{\mathrm{TV}}$ and $\varepsilon_{\mathrm{MMD}}$ are computable
+proxies associated with the gap, not terms of this norm-scale identity.
+
+\emph{Remark.} A total-variation-proxy conditioning statement that would require
+the extra assumption (A4) is recorded in Appendix~\ref{app:a4} and flagged
+there as heuristic; it is not used by any proposition of this section, and no
+statement here claims that conditioning reduces the null MSE, $\Delta(\theta)$
+or the reconstruction distortion.
+
+\textbf{Proven vs.\ heuristic.} Propositions~1 and~3 are exact identities
+under (A1)--(A3): Proposition~1(a) gives the range-error value $r\sigma^2$ in
+the hard-consistency orthonormal case, and the pseudoinverse and
+soft-consistency results of Proposition~1 are exact but not used below.
+Proposition~2 is conditional on the Lipschitz and coupling assumptions
+(i)--(ii), which are not verified for the trained network, and on the
+approximation term (iii), which is not measurable without the ideal
+conditional mean; the gap bound is therefore an interpretable decomposition,
+not a certified numerical bound. The TV-proxy conditioning statement of
+Appendix~\ref{app:a4} is heuristic and rests on the strong assumption (A4);
+the monotonicity of $U_s$ in retained information and SNR is a heuristic
+lower-envelope statement, not a proved inequality.
+
+%=====================================================================
+\section{Experiments and Diagnostic Protocol}
+\label{sec:results}
+
+\subsection{Setup}
+All runs are CPU-only: Python 3.12, PyTorch 2.14.1+cpu, TorchVision 0.29.1+cpu,
+12 logical cores, 16~GB RAM. \textbf{Resolution.} Images are resized to
+$32\times32\times3$ to keep the latent-diffusion experiments tractable on a
+CPU-only machine. At this resolution the small aerial objects that VisDrone is
+designed to detect are largely lost, and the reconstruction target is the
+encoder latent rather than a detection map. VisDrone2019-DET is nevertheless
+retained as the image backend because it supplies real, native low-altitude UAV
+imagery with realistic class imbalance and a public, reproducible protocol; it
+serves as a real-data source for the reconstruction pipeline, not as a
+detection benchmark, and the classification head is an auxiliary encoder-side
+diagnostic only (Appendix~\ref{app:aux}). The image backend is VisDrone2019-DET
+train split (6{,}471 images, 10 classes), decoded once and cached; text is
+SST-2 binary sentiment with a hashed bag-of-words (256 buckets); the telemetry
+backend uses a sample UAV flight-log CSV, 32-step windows, stride 16,
+standardized on training statistics. Seeds are $\{42,123,7\}$; training 200
+episodes $\times$ 50 slots, evaluation 20 episodes $\times$ 50 slots; SNR
+sweep $\{-5,0,5,10,15,20,25\}$~dB.
+
+\textbf{Task definition and caveat.} VisDrone2019-DET is an object-detection
+benchmark; the current run repurposes it as image-level dominant-class
+classification (the most frequent detected class per image). This is a
+procedural adaptation, not a detection task. SST-2 is binary sentiment; the
+telemetry label is a flight-phase class.
+
+\textbf{Data split and evidence base.} The loader splits each backend
+deterministically (seeded 70\%/15\%/15\%) into disjoint train/val/test subsets;
+telemetry normalization statistics are fit on train and reused on val/test to
+avoid leakage. Every number reported in this section comes from the E12
+held-out campaign: models are trained on the 70\% training fragment with the
+current code (latent normalization, low-SNR numerical guards, wired continuous
+allocation), and evaluated on the disjoint 15\% test fragment with seeds
+$\{42,123,7\}$ and 20 episodes $\times$ 50 slots per SNR. The earlier E1
+training-split figures are superseded and are not used for any claim.
+
+\textbf{Diagnostics reported.} In addition to accuracy, balanced accuracy and
+macro-F1, the evaluation accumulates a confusion matrix and per-class recall;
+the receiver reports range- and null-subspace MSE, an RBF-MMD null-prior
+discrepancy proxy, and per-reconstruction latency. These are emitted to a per-method
+diagnostics JSON alongside the aggregate CSV.
+
+\subsection{Baselines and Ablation Variants}
+\begin{center}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+ID & Method \\
+\midrule
+B1 & DeepJSCC deep joint source--channel coding \\
+B2 & SC-VAE VAE-based semantic communication \\
+B3 & GAN-SC GAN-based generative semantic communication \\
+B4 & Unconditional diffusion receiver, no CSI condition \\
+B5 & Conditioned diffusion receiver (duplicate of Ours) \\
+B6 & Greedy channel-proportional allocation \\
+B7 & DRL-only inner policy without outer MPC \\
+B8 & MPC-only outer plan without inner DRL \\
+\bottomrule
+\end{tabular}
+\end{center}
+The intended baseline is defined by its receiver structure, condition input, and
+allocator; parameter counts, GFLOPs, encoder/receiver latency, training epochs
+and diffusion reverse-steps are logged per method. In the E12 campaign all
+methods are trained with the same budget (200 episodes $\times$ 50 slots, three
+seeds) and evaluated on the same budget (20 episodes $\times$ 50 slots per
+SNR). B5 and Ours instantiate the same conditioned receiver code path, so B5
+is a duplicate label rather than a structurally distinct baseline and is
+omitted from the E12 main table; the intended B5 structural ablation (one
+component removed) is pending. Reverse-step counts remain
+architecture-specific, and energy and total CPU-time comparisons remain
+follow-up items (Sec.~\ref{sec:followup}).
+
+\subsection{Held-Out Main Results (E12)}
+\label{sec:main}
+
+All numbers in this subsection and in Tables~\ref{tab:mean}--\ref{tab:ablation}
+come from the E12 held-out campaign: models trained on the 70\% training
+fragment and evaluated on the disjoint 15\% test fragment with three seeds
+$\{42,123,7\}$ (20 episodes $\times$ 50 slots per SNR, 7 SNR strata). The
+VisDrone training set is strongly imbalanced: class 3 accounts for $67.1\%$,
+class 0 for $22.0\%$, and five classes are below $1.2\%$ (two below $0.1\%$).
+A majority classifier reaches accuracy $0.671$ and macro-F1 near $1/10=0.10$.
+We therefore report accuracy together with per-class balanced accuracy and
+macro-F1, rather than accuracy alone.
+
+\begin{table}[t]
+\caption{Held-out reconstruction comparison: mean(std) across three seeds of
+the SNR-sweep mean (disjoint test split, E12). Recon.\ is normalized
+reconstruction quality; Utility is the logged hybrid score $U_s$; PSNR is
+latent PSNR in dB. B5 (the conditioned receiver, same code path as Ours) is
+omitted as a duplicate label. After Holm adjustment over the seven baselines,
+no Recon.\ difference between Ours and any baseline is significant; the only
+significant PSNR, Utility and balanced-accuracy differences are against the
+under-trained B3 (Sec.~\ref{sec:main}).}
+\label{tab:mean}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\toprule
+Method & Recon. & Utility & PSNR \\
+\midrule
+B1 DeepJSCC        & .052(.046) & .153 & $-1.45$(.63) \\
+B2 SC-VAE          & .101(.027) & .179 & $-1.20$(.34) \\
+B3 GAN-SC          & .001(.001) & .019 & $-2.31$(.55) \\
+B4 Uncond.\ noCSI  & .104(.051) & .169 & $-0.30$(.46) \\
+B6 Greedy          & .084(.027) & .163 & $-0.58$(.21) \\
+B7 DRL-only        & .186(.124) & .193 & $+0.71$(.89) \\
+B8 MPC-only        & .126(.043) & .176 & $+0.15$(.33) \\
+Ours               & .102(.046) & .169 & $-0.30$(.43) \\
+\bottomrule
+\end{tabular}
+\par\smallskip\footnotesize \emph{PSNR can be negative when the latent MSE
+exceeds the latent signal variance (Sec.~\ref{sec:defs}); it is a secondary
+diagnostic. B3 uses a discriminator trained within the same 200-episode budget
+and remains under-trained; its near-random score reflects that budget, not the
+ceiling of the method. The B5 row of the earlier training-split table is
+dropped (duplicate of Ours).}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{recon_vs_snr.png}
+\caption{Held-out reconstruction quality versus SNR: three-seed mean with
+$\pm1$ standard-deviation bands (E12, disjoint test split). Several curves
+overlap; the wide band of B7 reflects seed variance.}
+\label{fig:recon}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{semantic_utility_vs_snr.png}
+\caption{Held-out semantic utility versus SNR: three-seed mean with $\pm1$
+standard-deviation bands (E12). At this scale the utility is dominated by the
+reconstruction term.}
+\label{fig:utility}
+\end{figure}
+
+\begin{table}[t]
+\caption{Ours per-SNR, mean(std) over three seeds (held-out test split);
+encoder-side task metrics are reported in Table~\ref{tab:aux}.}
+\label{tab:snr}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{cccc}
+\toprule
+SNR & Recon. & Utility & PSNR \\
+\midrule
+$-5$ & .000(.000) & .139(.027) & $-3.86$(.49) \\
+$0$  & .002(.003) & .139(.027) & $-1.14$(.51) \\
+$5$  & .135(.085) & .179(.022) & $0.35$(.60) \\
+$10$ & .217(.087) & .204(.017) & $0.91$(.59) \\
+$15$ & .213(.081) & .200(.013) & $1.01$(.48) \\
+$20$ & .133(.054) & .178(.014) & $0.60$(.28) \\
+$25$ & .017(.018) & .143(.024) & $0.02$(.13) \\
+\bottomrule
+\end{tabular}
+\par\smallskip\footnotesize\emph{Entries are mean(std) over three seeds; PSNR in dB.}
+\end{table}
+
+\begin{table}[t]
+\caption{Held-out receiver ablation, mean(std) across three seeds, evaluated
+on the shared Ours checkpoint (E12, disjoint test split). A1 zeroes the CSI
+condition at inference (same configuration as B4); A2 removes the outer MPC
+(same configuration as B7, DRL-only); A3 drops the saliency gate; A4 removes
+range data consistency; A5 uses a fixed denoising step count. A7 (drop text)
+is not re-run on the held-out split and is omitted.}
+\label{tab:ablation}
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Variant & Recon. & PSNR & Utility \\
+\midrule
+A1 noCSI          & .104(.051) & $-0.30$(.46) & .169 \\
+A2 noMPC          & .186(.124) & $+0.71$(.89) & .193 \\
+A3 noSaliency     & .102(.102) & $-0.33$(.83) & .169 \\
+A4 noDataConsist. & .062(.032) & $+0.15$(.20) & .157 \\
+A5 fixedSteps     & .163(.063) & $+0.01$(.52) & .188 \\
+Ours              & .102(.046) & $-0.30$(.43) & .169 \\
+\bottomrule
+\end{tabular}
+\par\smallskip\footnotesize\emph{All variants reuse the Ours backbone without
+retraining; A1 and A2 are identical in configuration to B4 and B7. A5 holds the
+reverse chain at a fixed midpoint budget (13 steps before compute scaling)
+instead of the SNR-adaptive 20-to-5 schedule. PSNR follows the footnote of
+Table~\ref{tab:mean}.}
+\end{table}
+
+\textbf{Ablation diagnostics.} None of the three held-out ablations differs
+significantly from Ours on the sweep mean after Holm correction over the three
+comparisons ($p_{\mathrm{Holm}}\ge0.35$ for Recon.; exploratory seed-level
+paired $t$, $n=3$); they are therefore read as diagnostics, not as
+component-value claims. (i) Removing the saliency gate sets the keep ratio to
+$1.000$ at every SNR, i.e.\ it also changes the transmitted footprint, and the
+three seeds spread widely (Recon $0.022$--$0.217$, std $0.102$ against $0.046$
+for Ours): the gate changes which seeds converge rather than the sweep mean.
+(ii) Removing hard data consistency moves the error from the range to the null
+slice (range MSE $1.95$ vs $3.44$, null MSE $1.97$ vs $1.91$) and removes the
+low-SNR collapse (Recon $0.121$ at $-5$~dB against $0.000$) while introducing
+a high-SNR decay (Recon $0.000$ at $25$~dB against $0.017$); the projection is
+thus what trades null-subspace error for range-noise amplification at low SNR,
+which is the direction predicted by the $\hat\kappa$ term of Proposition~2.
+(iii) Replacing the SNR-adaptive reverse chain by a fixed step budget leaves
+$-5$--$5$~dB essentially unchanged but removes the high-SNR collapse (Recon
+$0.278$ at $20$~dB and $0.278$ at $25$~dB against $0.133$ and $0.017$). This
+is the first held-out evidence for the Pillar-2 premise that reverse-chain
+length, not the condition alone, sets the high-SNR behaviour; with three seeds
+it is a diagnostic lead and not a tested result.
+
+\textbf{What the held-out evidence shows.}
+\begin{itemize}
+\item \emph{Reconstruction is non-monotone in SNR.} Ours reaches Recon.\
+$0.000$--$0.002$ at $-5$ and $0$~dB, rises to $.135$ at $5$~dB and peaks at
+$10$--$15$~dB ($.217$, $.213$), then falls back to $.133$ at $20$~dB and
+$.017$ at $25$~dB (Table~\ref{tab:snr}). The collapse at $25$~dB coincides
+with the shortest reverse chain (5 steps at $25$~dB versus 20 at $-5$~dB) and
+the lowest keep ratio ($0.16$--$0.20$ kept coordinates); the $25$~dB arm is
+therefore sampled with an under-trained trajectory rather than reflecting the
+information available. Consistent with this, the A5 ablation, which holds the
+reverse chain at a fixed step budget, restores Recon.\ to $0.278$ at
+$20$--$25$~dB (Table~\ref{tab:ablation}). Separating this trajectory-length
+effect from the condition shift is precisely the Pillar-2 protocol.
+\item \emph{No conditioning benefit is reproduced on held-out data.} The
+conditioned receiver (Ours) and its no-CSI counterpart (B4, condition zeroed
+at inference on the same checkpoint) agree to within $0.002$ in Recon.\
+($.102$ vs $.104$, Holm-adjusted $p=1.0$). The within-checkpoint probe
+(condition zeroed at inference only) gives $\Delta\mathrm{Recon}=
+-0.0015$ (paired $t$ over the seven SNR strata, $p=0.87$; seed-level
+$p=0.69$) and $\Delta\mathrm{PSNR}=-0.006$~dB ($p=0.71$). The
+conditioning-gain highlight of the earlier training-split logs is therefore
+\emph{not} reproduced by the held-out three-seed campaign, and may not be
+cited.
+\item \emph{No reconstruction advantage over the autoencoder baselines.} Ours
+ties B2~SC-VAE on Recon.\ ($.102$ vs $.101$, Holm-adjusted $p=1.0$),
+Utility ($.169$ vs $.179$, $p=1.0$) and PSNR ($-0.30$ vs $-1.20$, $p=0.39$);
+it exceeds B1~DeepJSCC and B3~GAN-SC on Recon.\ but not significantly
+($p_{\mathrm{Holm}}=0.46$ and $0.21$). The only significant differences are
+against the under-trained B3: PSNR ($p_{\mathrm{Holm}}=0.0098$), Utility
+($p_{\mathrm{Holm}}=0.020$) and balanced accuracy ($p_{\mathrm{Holm}}=0.018$).
+The only other significant entry is accuracy against B7
+($0.1975$ vs $0.1967$, $p_{\mathrm{Holm}}=0.044$), a margin of $0.0008$ that
+is negligible in absolute terms and does not change the near-chance reading of
+the task head.
+Ours also leaves more error in both subspaces than the simple baselines:
+mean range/null-subspace MSE is $.89/0.41$ for B2 and $1.28/0.26$--$1.54/0.34$
+for B1 and B3, against $3.44/1.91$ for Ours (per-seed CSVs of E12). A benefit
+on the null subspace is not supported at this scale.
+\item \emph{Allocation variants do differ on held-out data, contrary to the
+training-split logs.} Resource totals differ across the variants, and
+held-out Recon.\ orders with them: B7~DRL-only (power $22.3$, bandwidth
+$6.1$, compute $30.6$) reaches $.186$ and PSNR $+0.71$~dB; B8~MPC-only
+($9.0/3.3/16.7$) reaches $.126$ and $+0.15$~dB; Ours ($7.4/2.1/10.3$)
+reaches $.102$ and $-0.30$~dB; B6~Greedy ($4.5/1.7/8.3$) reaches $.084$ and
+$-0.58$~dB. With three seeds none of these differences is significant after
+Holm correction ($p_{\mathrm{Holm}}=1.0$ for B6/B7/B8 against Ours), so the
+allocator comparison is inconclusive rather than negative in the strict
+sense: the earlier claim that the variants leave reconstruction unchanged is
+superseded. What survives is the structural finding of the D0 audit
+(Sec.~\ref{sec:p3}) that the policy's sampled keep mask never enters the
+forward path; an equal-resource comparison is required before any allocation
+claim is attempted.
+\item \emph{Task response remains near chance.} Across methods accuracy is
+$.197$--$.212$, balanced accuracy $.16$--$.24$, macro-F1 $.02$--$.065$; the
+task head is an encoder-side auxiliary diagnostic (Appendix~\ref{app:aux}),
+not part of the three pillars, and no semantic-task claim is made.
+\item \emph{Metric consistency.} Recon.\ and latent PSNR now agree in sign and
+ordering on held-out data (Table~\ref{tab:mean}); PSNR is negative only where
+Recon.\ is near zero, as expected from the shared latent-space definition
+(Sec.~\ref{sec:defs}).
+\end{itemize}
+
+\subsection{Measurement Definitions and Fairness Caveats}
+\label{sec:defs}
+Both reconstruction metrics are computed on the encoder latent $z$ (same space).
+$D(\tilde x,x)$ is the normalized latent-space MSE, $D=\| \tilde z-z\|^2/(\|z\|^2+
+\epsilon)$; $U_{\mathrm{recon}}=1-D$ is clipped to $[0,1]$. PSNR is
+$10\log_{10}(\|z\|^2/(d\cdot\mathrm{MSE}))$ in the same latent space; it can be
+negative when the reconstruction MSE exceeds the signal variance, as at $-5$~dB.
+On the held-out tables Recon and PSNR order the methods consistently; PSNR is
+negative exactly where Recon is near zero. Recon is a normalized distortion
+clipped to $[0,1]$, whereas PSNR is a log-scale ratio sensitive to the
+high-energy subspace, so the two are not interchangeable in general. The
+reconstruction claims in this paper rest on the normalized latent-space
+distortion Recon; PSNR is reported as a secondary diagnostic. The range/null-subspace MSEs split the reconstruction error
+by the projectors $P_R,P_N$: $\mathrm{MSE}_R=\mathbb E\|P_R(\tilde Z-Z)\|^2$ and
+$\mathrm{MSE}_N=\mathbb E\|P_N(\tilde Z-Z)\|^2$; under Prop.~1 the range term
+should be on the order of $r\sigma^2$. The null-prior discrepancy proxy $\varepsilon_{\mathrm{MMD}}$ is an RBF-MMD
+between the reconstructed null features and the empirical null features; it is
+an empirical diagnostic, separate from the TV proxy $\varepsilon_{\mathrm{TV}}$. The
+noise-amplification proxy is $\hat\kappa=\|\tilde Z_N-Z_N\|/\|\eta_R\|$, an
+empirical stand-in for the denoiser Lipschitz factor $L(\tau)$ that enters
+$L_R$ in Proposition~2.
+Resource use is recorded per method as trainable parameter counts, estimated
+GFLOPs, and encoder/receiver CPU forward latency. All E12 methods share the
+same training budget (200 episodes $\times$ 50 slots, three seeds) and
+evaluation budget (20 episodes $\times$ 50 slots per SNR); reverse-step counts
+are architecture-specific (the diffusion receiver uses an SNR-adaptive chain of
+5--20 steps, the autoencoder baselines a single forward pass), and energy and
+total CPU time are recorded per seed in the CSVs rather than compared across
+methods here.
+
+\textbf{Statistical protocol (applied to the E12 tables).} Per-seed evaluation
+CSVs are stored alongside the aggregate mean$\pm$std table. For each metric,
+Ours is compared with each baseline by a paired test aligned on the same SNR
+conditions (paired Student's $t$-test over per-seed SNR means, $n=3$ seeds,
+with a Mann--Whitney $U$ fallback when the pairing is degenerate); $p$-values
+across baselines are adjusted by Holm's step-down family-wise correction, and
+a difference is reported as significant only when the adjusted $p$-value is
+below $0.05$. The conditioning gain is measured on the same trained receiver
+evaluated twice: with the real channel condition and with the condition zeroed
+at inference only (no retraining), so the gap isolates the effect of the
+channel condition on a receiver trained with it; a separately trained no-CSI
+receiver is not part of E12 and remains a follow-up. Worst- and
+best-reconstruction latent samples are exported per SNR for failure-case
+inspection, and the $\hat\kappa$, range/null MSE and prior-MMD proxies are
+recorded against the effective SNR for the empirical $\kappa(\tau)$ and
+subspace-error curves.
+
+\subsection{Pillar-1 Diagnostics: Identifiability Gap and Generalisation}
+\label{sec:p1}
+The protocol makes Proposition~2 operational; none of its four steps has been
+executed yet and no value of $\Delta(\theta)$ is reported. The held-out
+conditioning probe of Sec.~\ref{sec:results} (condition zeroed at inference)
+measures the end-to-end sensitivity to the condition and is not a substitute
+for the three terms. (i) \emph{Per-SNR gap
+decomposition.} For each SNR $\gamma$ and for the diagnostic and
+deploy-conditioned receivers separately, estimate the conditional means
+$m_\theta$ and the empirical $m^*$ from held-out null features and report the
+three terms of Eq.~\eqref{eq:gapbound}: the noise-propagation proxy
+$\hat\kappa(\gamma)=\|\tilde Z_N-Z_N\|/\|\eta_R\|$, the condition-shift
+estimator $\widehat W_2^2$ between the empirical condition marginals of the
+training and evaluation strata, and the approximation residual on the training
+stratum. (ii) \emph{Condition coverage versus null MSE.} Stratify the condition
+space $(\tilde Z_R,\mathbf c)$ by SNR and, per stratum, plot the support
+overlap between training and test conditions (per-SNR MMD or kernel-density
+overlap) against the null-subspace MSE $\mathrm{MSE}_N$. The hypothesis to
+test is that the generalisation bottleneck is the sparse coverage of the
+low-SNR region of condition space rather than the sample size. (iii)
+\emph{Leave-one-SNR-out.} Train on $\{-5,0,5,10\}$~dB and evaluate on
+$\{15,20,25\}$~dB, reporting how $\Delta(\theta)$, $\mathrm{MSE}_N$ and the
+three terms of Eq.~\eqref{eq:gapbound} change under condition extrapolation.
+(iv) \emph{Range and null MSE separated}: the two terms of Proposition~3 are
+reported side by side so that a change in the total MSE can be attributed to
+the null subspace rather than to the range measurement.
+
+\subsection{Pillar-2 Diagnostics: FiLM Trajectory}
+\label{sec:p2}
+This protocol instantiates the observables of
+Eqs.~\eqref{eq:alpha}--\eqref{eq:sens}; no curve is reported yet. (i) For each
+SNR, record $\alpha_t(\mathbf c)$ over the reverse steps $t$ and compare the
+low-SNR arm ($-5$~dB, 20 steps) with the high-SNR arm ($25$~dB, 5 steps).
+(ii) Compute the conditional null-score difference $D_t(\mathbf c)$ between a
+conditioned forward pass and the condition-zeroed forward pass (inference
+only, no retraining) at the same latent iterate, and compare its norm in the
+null and range subspaces; the hypothesis is that conditioning acts on the null
+subspace score. (iii) Report $S_j$ and $P_j$ for each component of
+$\mathbf c$ (SNR, $|\hat h|$, $\sigma^2$, type one-hot, Doppler, oracle
+CSI-error). This is also the diagnostic that decides whether the oracle
+CSI-error component is necessary: if its sensitivity is low, removing it in
+the deploy-conditioned retrain should cost little; if it is high, the present
+gain depends on oracle information. (iv) The controlled
+FiLM-versus-concatenation ablation keeps the denoiser, schedule and training
+budget identical and changes only the conditioning path~\eqref{eq:film}; the
+metrics are null MSE and the dispersion of $\alpha_t(\mathbf c)$ across steps.
+
+\subsection{Pillar-3: Hybrid-Action Coupling Diagnostics and Negative Result}
+\label{sec:p3}
+The evidence for the allocator is mixed and narrower than a performance claim,
+and its scope is stated precisely. (D0) \emph{Forward-path audit} (executed).
+Reading the implemented evaluation path shows that the continuous allocation
+enters the forward model: power scales the noise variance and the effective
+SNR, bandwidth sets the retention ratio and hence the top-$k$ keep mask, and
+compute sets the reverse-step budget; the logged power, bandwidth and compute
+therefore differ across B6--B8 and Ours (e.g.\ at SNR $-5$~dB, mean power
+$4.50$, $22.23$, $9.00$ and $7.30$, respectively). The audit also shows that
+the policy's sampled keep mask $q$ is never consumed: the environment
+recomputes the mask from $|z|$ top-$k$, so the discrete half of the hybrid
+action cannot influence the reward. Two further structural facts emerged: the
+transmitted range slice is fixed to the first $r$ coordinates of the masked
+latent, so the top-$k$ mask over all $d$ coordinates does not select which
+coordinates are transmitted; and the retention ratio is clamped at its floor of
+$0.15$ at low SNR for the lower-power variants (Ours, B6 and B8).
+
+On the held-out split the variants are no longer identical: their Recon.\
+follows their total resource use (B7 at power $22.3$: Recon $.186$; B8 at
+$9.0$: $.126$; Ours at $7.4$: $.102$; B6 at $4.5$: $.084$;
+Sec.~\ref{sec:main}), and with three seeds none of the differences is
+significant after Holm correction ($p_{\mathrm{Holm}}=1.0$ for B6/B7/B8 against
+Ours). The earlier training-split observation that the allocation variants
+leave Recon.\ and PSNR unchanged (gaps $\le0.0013$ and $0.015$~dB) is
+therefore superseded and must not be cited as a negative result about the
+effect of allocation. What remains is two-fold: structurally, the discrete
+mask branch is not wired into the environment and the total resource budget is
+not held constant across variants, so the comparison is not an equal-budget
+test; empirically, no variant shows a statistically significant gain at this
+scale. We therefore claim neither an allocation advantage nor that allocation
+has no effect; the allocator remains a coupling-diagnosis object.
+
+Testing the coupling explanation is the remaining Pillar-3 protocol: (D1)
+report the $q$-flip log-prob shift $\Lambda$ over mask bits and states; (D2)
+report the gradient-variance ratio $\rho$ per training phase; (D3) compare a
+shared clip with separate clip coefficients on identical trajectories; and
+(D4) re-run the variant comparison under an equal total-resource budget. If
+(D1)--(D3) confirm discrete dominance, the design recommendations of
+Sec.~\ref{sec:alloc} follow. Because D0 shows that $q$ does not enter the
+reward at all, the mask must be wired into the forward path before (D1)--(D3)
+can be read as evidence about the hybrid PPO ratio.
+
+\subsection{Evidence Status Summary}
+\label{sec:status}
+Table~\ref{tab:status} states, for each claim, what is analytic, what is
+observed and what is pending. None of the pending items is claimed as a result.
+
+\begin{table}[t]
+\caption{Evidence status of the claims in this paper. ``Held-out'' means the
+E12 campaign: disjoint test split, three seeds, mean$\pm$std over seeds, and
+Holm-adjusted seed-level paired tests ($n=3$).}
+\label{tab:status}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}p{3.6cm}p{3.9cm}@{}}
+\toprule
+Claim & Status \\
+\midrule
+P1: gap bound, Props.~2--3 & analytic; conditional on Lipschitz/coupling assumptions; term-wise proxies defined \\
+P1: per-SNR gap, coverage, LOSO & pending (protocol specified, not executed) \\
+P1: conditioning benefit, held-out & not supported: Ours vs B4 $\Delta$Recon $-0.0015$, $p_{\mathrm{Holm}}=1.0$; condition-zeroed probe $p=0.87$ \\
+P1: advantage over B1--B3, held-out & not supported: Recon tie with B2 ($p_{\mathrm{Holm}}=1.0$), n.s.\ vs B1; range/null MSE above B1--B3 \\
+P2: FiLM observables $\alpha_t$, $D_t$, $S_j$ & defined; pending \\
+P2: FiLM versus concat ablation & pending \\
+P2: reverse-chain length probe (A5), held-out & diagnostic lead: fixed step budget removes the $20$--$25$~dB collapse (Recon $.278$ vs $.133/.017$); n.s.\ on sweep mean ($n=3$) \\
+P3: D0 forward-path audit & done: continuous allocations wired; policy keep mask unused; range slice fixed to first $r$ coordinates \\
+P3: allocation variants, held-out & differ with resource use (Recon $.084$--$.186$); not significant after Holm ($p_{\mathrm{Holm}}=1.0$) \\
+P3: coupling diagnostics (D1)--(D4), equal budget & pending (mask must be wired first) \\
+Main comparison & held-out, 3 seeds, Holm-adjusted: no significant Recon.\ gain; only PSNR/Utility/balanced accuracy vs under-trained B3 (and a negligible accuracy margin vs B7) significant \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Open Validation Agenda}
+\label{sec:followup}
+
+The E12 held-out campaign settles the minimal evidence standard for the main
+comparison (disjoint test split, three seeds, Holm-adjusted paired tests), and
+its outcome is negative for the conditional-diffusion receiver at this scale.
+The remaining items are the ones a TMLCN submission still needs; the
+measurement tooling for each is implemented, and each item states what is
+missing.
+\begin{enumerate}
+\item \textbf{Deploy-conditioned retrain.} Remove the oracle CSI-error
+magnitude $\|\hat h-h\|$ from the condition, fix the source of the channel
+type, SNR and Doppler at the receiver (estimate, or marginalise over a
+prior), and retrain. Report the diagnostic-conditioned and deploy-conditioned
+receivers as separate rows and repeat the Pillar-2 component sensitivity on
+the deployable condition. The null conditioning effect in E12 makes this the
+first question to answer: either the diagnostic condition is ignored by the
+trained receiver, or it is used but the zeroed condition is out of
+distribution for the FiLM layers.
+\item \textbf{Pillar-1 diagnostics.} Execute Sec.~\ref{sec:p1}: per-SNR
+decomposition of $\Delta(\theta)$, condition coverage versus null MSE, and
+leave-one-SNR-out. These results should explain why the held-out conditioning
+probe is null and why Ours leaves more null-subspace error than the
+autoencoder baselines.
+\item \textbf{Pillar-2 FiLM trajectory diagnostics.} Execute Sec.~\ref{sec:p2}:
+$\alpha_t(\mathbf c)$ per SNR, conditional null-score difference projected on
+the null subspace, condition-component sensitivity, and the controlled
+FiLM-versus-concatenation ablation. The $25$~dB collapse of Recon.\ (5-step
+reverse chain) is a natural test case for this protocol.
+\item \textbf{Pillar-3 hybrid-action coupling and equal-budget comparison.}
+Wire the policy's sampled keep mask into the forward path, then execute
+(D1)--(D3) of Sec.~\ref{sec:p3}; re-run the allocation variants (B6--B8,
+Ours) under an equal total-resource budget (D4). No allocation claim is made
+until both are done.
+\item \textbf{Baseline fairness remaining.} Replace B5 by a genuine
+one-component structural ablation; train a separately optimised no-CSI
+receiver for the same episodes as the conditioned one (B4 zeroes the condition
+at inference and is not that); bring the B3 discriminator to convergence or
+drop the row; add a latent perceptual metric (e.g.\ latent LPIPS/SSIM) and
+reconstruction visualisations with failure cases; report energy and total
+CPU-time comparisons.
+\item \textbf{Task head and auxiliary diagnostics.} Pair the text and
+telemetry labels to the image sample and report per-modality task metrics;
+the image-level task head is near chance on held-out data and remains an
+encoder-side auxiliary diagnostic (Appendix~\ref{app:aux}).
+\end{enumerate}
+
+\section{Discussion and Limitations}
+\label{sec:limitations}
+The paper is deliberately a position and framework contribution. Its analytic
+part (Pillar~1) and its diagnostic protocols (Pillars~1--3) are the durable
+content; the held-out E12 study is the evidence base, and that evidence is
+negative for the current conditional-diffusion receiver. The following
+limitations constrain any reading of the results:
+\begin{itemize}
+\item \textbf{Null conditioning and null advantage.} Zeroing the condition at
+inference changes Recon.\ by $-0.0015$ (paired $p=0.87$), and the conditioned
+receiver ties B2~SC-VAE on held-out Recon.\ and leaves more range- and
+null-subspace error than B1--B3. Either the diagnostic condition is not used
+by the trained network, or the zeroed condition is out of distribution for the
+FiLM layers; the present evidence cannot distinguish these. A
+conditional-prior benefit on the null subspace is not claimed.
+\item \textbf{Oracle and shifted condition.} The training condition appends
+the true-channel CSI-error magnitude; the channel type, SNR and Doppler are
+scenario-assigned or fixed rather than estimated. The deploy-conditioned
+retrain remains pending and is exactly the condition-shift term of
+Proposition~2.
+\item \textbf{Compute scale.} All runs are CPU-only on a single machine (200
+training episodes $\times$ 50 slots per seed); the denoiser and prior are
+small (32-d latent, two-hidden-layer MLP), and the high-SNR reconstruction
+collapse (5-step reverse chain) shows that the sampler is under-trained at
+short trajectory lengths. The results do not exclude an advantage at larger
+training budgets.
+\item \textbf{Allocator comparison.} On held-out data the allocation variants
+differ in Recon.\ and PSNR in the direction of their total resource use, but
+the differences are not significant at three seeds and the budgets are not
+equal; the policy's sampled keep mask is not consumed by the environment
+(D0). The allocator is reported as a coupling-diagnosis object, not a
+validated component, and the earlier ``no effect'' claim is withdrawn.
+\item \textbf{Pillar protocols not executed.} The per-SNR gap decomposition,
+condition coverage, leave-one-SNR-out, FiLM trajectory observables and the
+FiLM-versus-concatenation ablation are specified but not run. In particular,
+the causal claim that range--null coupling is the generalisation bottleneck,
+and the claim that FiLM learns SNR-dependent trust allocation, remain
+hypotheses.
+\item \textbf{Theoretical assumptions.} The gap bound (Proposition~2) is
+conditional on Lipschitz constants that are not verified for the trained
+network, and its approximation term is not measurable without the ideal
+conditional mean; the term-wise surrogates are plug-in proxy estimators, not
+certificates. The TV-proxy conditioning statement is relegated to
+Appendix~\ref{app:a4} and flagged as heuristic. None of the bounds is a
+numerical certificate.
+\item \textbf{Resolution and task proxy.} Images are resized to
+$32\times32\times3$, so small aerial objects are largely lost; VisDrone is
+repurposed into image-level dominant-class classification, not detection, and
+the task head is near chance on held-out data. Classification figures are
+encoder-side auxiliary diagnostics only (Appendix~\ref{app:aux}).
+\end{itemize}
+
+\textbf{Code and data availability.} The training, evaluation, ablation and
+significance-test code is maintained in the project repository referenced by
+the manuscript; the E12 per-seed CSVs, aggregate CSVs and significance output
+are reproducible from the released scripts. VisDrone2019-DET and SST-2 are
+public benchmark datasets; the telemetry backend uses a sample UAV flight-log
+CSV.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This is a position and framework paper, not a system paper. It asks three
+questions that decide whether conditional diffusion receivers for low-altitude
+wireless links can be trusted: what a conditional prior can identify on the
+never-observed null subspace and how the identifiability gap is bounded
+(Claim~1), whether FiLM conditioning implements an SNR-dependent range--null
+trust allocation (Claim~2), and how a discrete keep mask couples with
+continuous allocation ratios in hybrid-action PPO (Claim~3). For Claim~1 we
+defined the conditional identifiability gap $\Delta(\theta)$, bounded it by
+range-noise propagation, condition-distribution shift and approximation error,
+anchored the total reconstruction MSE to it, and paired each term with an
+estimable surrogate and a diagnostic protocol. For Claim~2 we specified
+trajectory observables ($\alpha_t$, $D_t$, $S_j$) and a controlled
+FiLM-versus-concatenation ablation. For Claim~3 we gave the implemented
+action-to-allocation map, analysed the discrete--continuous coupling, and
+reported a coupling diagnosis: the policy's sampled keep mask is never
+consumed by the environment, and on held-out data the allocation variants
+differ in reconstruction in the direction of their resource use without a
+significant gain at three seeds.
+
+The held-out three-seed study (E12) does not support the claims that matter
+most for the diffusion receiver: the conditioned receiver ties the SC-VAE
+baseline in reconstruction quality, leaves more range- and null-subspace error
+than the autoencoder baselines, and shows no measurable effect of zeroing the
+channel condition at inference ($\Delta\mathrm{Recon}$ $-0.0015$, $p=0.87$).
+We report these as negative results rather than as a system contribution. The
+next stage is the diagnostic agenda of Sec.~\ref{sec:followup}:
+deploy-conditioned retrain, the Pillar-1 gap decomposition, the Pillar-2
+trajectory diagnostics, and the Pillar-3 coupling diagnostics under an equal
+resource budget.
+
+%=====================================================================
+\appendices
+\section{Encoder-Side Auxiliary Classification Diagnostics}
+\label{app:aux}
+
+Table~\ref{tab:aux} reports the encoder-side dominant-class diagnostics for
+completeness. The task head reads the encoder latent $z$, is not converged, and
+does not traverse the channel or the receiver; these figures must not be read
+as end-to-end task performance and are not part of the three pillars.
+
+\begin{table}[h]
+\caption{Encoder-side auxiliary classification diagnostics, held-out test
+split (E12), mean over three seeds. The task head reads the encoder latent $z$,
+does not traverse the channel or receiver, and is near chance on held-out
+data; these columns are reported for diagnostic purposes only. A majority
+classifier reaches accuracy $0.671$.}
+\label{tab:aux}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\toprule
+Method & Acc. & Bal.\ Acc. & F1 \\
+\midrule
+B1 DeepJSCC       & .196 & .219 & .057 \\
+B2 SC-VAE         & .212 & .225 & .061 \\
+B3 GAN-SC         & .027 & .156 & .020 \\
+B4 Uncond. noCSI  & .198 & .234 & .065 \\
+B6 Greedy         & .197 & .234 & .065 \\
+B7 DRL-only       & .197 & .233 & .064 \\
+B8 MPC-only       & .198 & .234 & .065 \\
+Ours              & .198 & .234 & .065 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{TV-Proxy Conditioning Statement (Heuristic)}
+\label{app:a4}
+
+This appendix records, for completeness, the TV-proxy conditioning statement
+that requires the additional assumption (A4). It is heuristic, is not used by
+any proposition of the paper, and the current trained model is not verified to
+satisfy (A4).
+
+\textbf{(A4) [heuristic].} The conditioned prior is assumed to be at least as
+close to the empirical conditional $p_{\mathrm{data}}(z_N\mid z_R,\mathbf c)$
+as the unconditioned prior, in KL divergence, uniformly over $(Z_R,\mathbf c)$.
+This is a consequence neither of the DDPM noise-prediction objective nor of any
+result in this paper; it is close to stipulating that the conditioned prior is
+already near-optimal.
+
+Anchor the discrepancy to the conditional KL divergence (in nats),
+$D_{\mathrm{KL}}\!\left(p_\theta(\cdot\mid \tilde Z_R,\mathbf c)\|
+p_{\mathrm{data}}(\cdot\mid Z_R,\mathbf c)\right)$. Pinsker's inequality
+applies to the TV proxy only:
+\begin{equation}
+\varepsilon_{\mathrm{TV}}(\theta,\mathbf c)
+\le \sqrt{\tfrac12\,D_{\mathrm{KL}}\!\left(p_\theta(\cdot\mid \tilde Z_R,\mathbf c)
+\|p_{\mathrm{data}}(\cdot\mid Z_R,\mathbf c)\right)}.
+\end{equation}
+The unconditional baseline is $\varepsilon_{\mathrm{TV}}(\theta,\varnothing)$,
+computed from $p_\theta(\cdot\mid\tilde Z_R,\varnothing)$ against
+$p_{\mathrm{data}}(\cdot\mid Z_R)$. Under (A4) the conditioned prior matches
+the empirical conditional at least as well as the unconditioned one, so for
+every $(Z_R,\mathbf c)$ the anchored KL is no larger, and the Pinsker bound
+gives
+\begin{equation}
+\mathbb E\,\varepsilon_{\mathrm{TV}}(\theta,\mathbf c)
+\le \mathbb E\,\varepsilon_{\mathrm{TV}}(\theta,\varnothing),
+\end{equation}
+with the improvement magnitude controlled by the reduction in conditional KL.
+Without (A4) the statement does not follow from this analysis: the
+conditional-entropy comparison $H(Z_N\mid Z_R,\mathbf c)\le H(Z_N\mid Z_R)$
+does not by itself imply a smaller conditional discrepancy, and the benefit
+then remains a heuristic supported only empirically. This inequality is stated
+only for the TV proxy; it does not bound $\varepsilon_{\mathrm{MMD}}$,
+$e_{\mathrm{mean}}$, the Euclidean null MSE, total MSE, or reconstruction
+distortion, which are separate quantities not bounded by the conditional KL.
+
+%=====================================================================
+\begin{thebibliography}{9}
+\bibitem{jscc}
+E. Bourtsoulatze, D. B. Kurka, and D. G\"und\"uz, ``Deep joint source--channel
+coding for wireless images,'' \textit{IEEE Trans. Commun.}, 2020.
+\bibitem{deepsc}
+H. Xie, Z. Qin, G. Y. Li, and B.-H. Juang, ``Deep learning-enabled semantic
+communication systems,'' \textit{IEEE Trans. Signal Process.}, 2021.
+\bibitem{scvae}
+H. Yan, Z. Qin, and Y. Zhang, ``VAE-based semantic communication for wireless
+networks,'' in \textit{Proc. IEEE GLOBECOM}, 2022.
+\bibitem{gansc}
+Y. Hu, J. Xu, and Y. Cui, ``GAN-powered generative semantic communication,''
+in \textit{Proc. IEEE ICC}, 2023.
+\bibitem{diffusion}
+J. Ho, A. Jain, and P. Abbeel, ``Denoising diffusion probabilistic models,'' in
+\textit{Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2020.
+\bibitem{ddnm}
+Y.-H. Wang, J.-W. Yu, and J. Zhang, ``Zero-shot image restoration using denoising
+diffusion null-space model,'' arXiv:2212.00490, 2022.
+\bibitem{ddrm}
+B. Kawar, M. Elad, S. Ermon, and J. Song, ``Denoising diffusion restoration
+models,'' arXiv:2201.11793, 2022.
+\bibitem{cfg}
+J. Ho and T. Salimans, ``Classifier-free diffusion guidance,''
+arXiv:2207.12598, 2022.
+\bibitem{hybriduav}
+P. Si, J. Zhao, K.-Y. Lam, and Q. Yang, ``UAV-assisted semantic communication
+with hybrid action reinforcement learning,'' in \textit{Proc. IEEE GLOBECOM},
+2023.
+\bibitem{mahppo}
+T. Sun, N. Guo, H. Gu, Y. Peng, and Z. Feng, ``Integrated communication and
+control for energy-efficient UAV swarms: A multi-agent reinforcement learning
+approach,'' arXiv:2509.23905, 2025.
+\bibitem{mpc}
+J. M. Maciejowski, \textit{Predictive Control with Constraints}. Prentice Hall,
+2002.
+\bibitem{ppo}
+J. Schulman, F. Wolski, P. Dhariwal, A. Radford, and O. Klimov, ``Proximal policy
+optimization algorithms,'' arXiv:1707.06347, 2017.
+\bibitem{uavchan}
+3GPP, ``Study on air-to-air interface for UAVs,'' TR 36.777, 2018.
+\bibitem{visdrone}
+X. Zhu, Y. Wang, and X. Lu, ``Vision meets drones: A challenge,''
+arXiv:1804.07437, 2018.
+\bibitem{commin}
+J. Chen, D. You, D. G\"und\"uz, and P. L. Dragotti, ``CommIN: Semantic image
+communications as an inverse problem with INN-guided diffusion models,''
+arXiv:2310.01130, 2023.
+\bibitem{sing}
+J. Chen, S. F. Yilmaz, D. You, P. L. Dragotti, and D. G\"und\"uz, ``SING:
+Semantic image communications using null-space and INN-guided diffusion models,''
+arXiv:2503.12484, 2025.
+\bibitem{cddm}
+T. Wu, Z. Chen, D. He, L. Qian, Y. Xu, M. Tao, and W. Zhang, ``CDDM: Channel
+denoising diffusion models for wireless semantic communications,'' in
+\textit{Proc. IEEE GLOBECOM}, 2023.
+\bibitem{peildm}
+J. Pei, C. Feng, P. Wang, H. Tabassum, and D. Shi, ``Latent diffusion
+model-enabled low-latency semantic communication in the presence of semantic
+ambiguities and wireless channel noises,'' arXiv:2406.06644, 2024.
+\bibitem{grassucci}
+E. Grassucci, S. Barbarossa, and D. Comminiello, ``Generative semantic
+communication: Diffusion models beyond bit recovery,'' arXiv:2306.04321, 2023.
+\bibitem{lusurvey}
+Z. Lu, R. Li, K. Lu, X. Chen, E. Hossain, Z. Zhao, and H. Zhang,
+``Semantics-empowered communication: A tutorial-cum-survey,'' \textit{IEEE
+Commun. Surveys Tuts.}, vol.~26, no.~1, pp.~41--79, 2024.
+\bibitem{film}
+E. Perez, F. Strub, H. de Vries, V. Dumoulin, and A. Courville, ``FiLM: Visual
+reasoning with a general conditioning layer,'' in \textit{Proc. AAAI Conf.
+Artif. Intell.}, 2018.
+\end{thebibliography}
+
+%=====================================================================
+\section*{Author Biographies}
+\noindent\textbf{Qinmin Wang} received the M.S. degree from the National
+Digital Switching System Engineering and Technological Research Center
+(NDSC) in 2006 and the Ph.D. degree from the University of Electronic Science
+and Technology of China (UESTC) in 2009. He is currently an Associate
+Professor with the School of Computer Science and Artificial Intelligence,
+Guangdong University of Science and Technology, Dongguan, China. His
+research interests include semantic communication, communication anti-jamming
+technology, radar signal processing, non-cooperative communication, and deep
+learning.
+
+\noindent\textbf{Zixin Wang} is with the College of Electronic and
+Communication Engineering, Tianjin Normal University, Tianjin, China.
+Research interests include semantic communication and communication signal
+processing.
+
+\noindent\textbf{Liang Han} received the B.S. degree in applied mathematics
+from the School of Applied Mathematics, UESTC, in July 2007, and the M.S.
+and Ph.D. degrees from the National Key Laboratory of Communication
+Anti-jamming Technology, UESTC, in June 2010 and December 2013, respectively.
+He is currently an Associate Professor with Tianjin Normal University,
+Tianjin, China. His research interests include communication signal
+processing and semantic communication.
+
+\noindent\textbf{Yonghui Zi} is with the School of Computer Science and
+Artificial Intelligence, Guangdong University of Science and Technology,
+Dongguan, China.
+
+\noindent\textbf{Jingyu Lin} received the M.S. degree in electromagnetic
+field and microwave technology from PLA Information Engineering University
+in June 2004. He is currently the Director and an Associate Professor with
+the Dongguan Xinda Integrated Innovation Research Institute, Dongguan,
+China.
+
+\end{document}

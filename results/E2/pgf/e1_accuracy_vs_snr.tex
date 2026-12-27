@@ -1,0 +1,25 @@
+\begin{tikzpicture}
+  \begin{axis}[
+    width=0.85\linewidth, height=6cm,
+    xlabel={SNR (dB)}, ylabel={Accuracy ↑},
+    grid=major, legend pos=north west,
+    mark=circle, line width=0.8pt,
+  ]
+    \addplot coordinates {(-5.0,0.1944) (0.0,0.1944) (5.0,0.1937) (10.0,0.1933) (15.0,0.1943) (20.0,0.1944) (25.0,0.1942)};
+    \legend{Ours}
+    \addplot coordinates {(-5.0,0.1944) (0.0,0.1945) (5.0,0.1937) (10.0,0.1933) (15.0,0.1944) (20.0,0.1943) (25.0,0.1942)};
+    \legend{A4_noDataConsistency}
+    \addplot coordinates {(-5.0,0.1944) (0.0,0.1945) (5.0,0.1936) (10.0,0.1932) (15.0,0.1944) (20.0,0.1945) (25.0,0.1943)};
+    \legend{A6_rewardWeight}
+    \addplot coordinates {(-5.0,0.1943) (0.0,0.1944) (5.0,0.1936) (10.0,0.1932) (15.0,0.1943) (20.0,0.1943) (25.0,0.1941)};
+    \legend{A2_noMPC}
+    \addplot coordinates {(-5.0,0.1945) (0.0,0.1945) (5.0,0.1937) (10.0,0.1934) (15.0,0.1946) (20.0,0.1945) (25.0,0.1944)};
+    \legend{A1_noCSI}
+    \addplot coordinates {(-5.0,0.1943) (0.0,0.1944) (5.0,0.1936) (10.0,0.1932) (15.0,0.1943) (20.0,0.1943) (25.0,0.1941)};
+    \legend{A7_missText}
+    \addplot coordinates {(-5.0,0.1942) (0.0,0.1929) (5.0,0.1946) (10.0,0.1957) (15.0,0.1934) (20.0,0.1938) (25.0,0.1942)};
+    \legend{A5_fixedSteps}
+    \addplot coordinates {(-5.0,0.1943) (0.0,0.1943) (5.0,0.1937) (10.0,0.1932) (15.0,0.1943) (20.0,0.1943) (25.0,0.1941)};
+    \legend{A3_noSaliency}
+  \end{axis}
+\end{tikzpicture}

@@ -1,0 +1,173 @@
+\subsection{Held-Out Main Results (E12)}
+\label{sec:main}
+
+All numbers in this subsection and in Tables~\ref{tab:mean}--\ref{tab:ablation}
+come from the E12 held-out campaign: models trained on the 70\% training
+fragment and evaluated on the disjoint 15\% test fragment with three seeds
+$\{42,123,7\}$ (20 episodes $\times$ 50 slots per SNR, 7 SNR strata). The
+VisDrone training set is strongly imbalanced: class 3 accounts for $67.1\%$,
+class 0 for $22.0\%$, and five classes are below $1.2\%$ (two below $0.1\%$).
+A majority classifier reaches accuracy $0.671$ and macro-F1 near $1/10=0.10$.
+We therefore report accuracy together with per-class balanced accuracy and
+macro-F1, rather than accuracy alone.
+
+\begin{table}[t]
+\caption{Held-out reconstruction comparison: mean(std) across three seeds of
+the SNR-sweep mean (disjoint test split, E12). Recon.\ is normalized
+reconstruction quality; Utility is the logged hybrid score $U_s$; PSNR is
+latent PSNR in dB. B5 (the conditioned receiver, same code path as Ours) is
+omitted as a duplicate label. After Holm adjustment over the seven baselines,
+no Recon.\ difference between Ours and any baseline is significant; the only
+significant PSNR, Utility and balanced-accuracy differences are against the
+under-trained B3 (Sec.~\ref{sec:main}).}
+\label{tab:mean}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccc}
+\toprule
+Method & Recon. & Utility & PSNR \\
+\midrule
+B1 DeepJSCC        & .052(.046) & .153 & $-1.45$(.63) \\
+B2 SC-VAE          & .101(.027) & .179 & $-1.20$(.34) \\
+B3 GAN-SC          & .001(.001) & .019 & $-2.31$(.55) \\
+B4 Uncond.\ noCSI  & .104(.051) & .169 & $-0.30$(.46) \\
+B6 Greedy          & .084(.027) & .163 & $-0.58$(.21) \\
+B7 DRL-only        & .186(.124) & .193 & $+0.71$(.89) \\
+B8 MPC-only        & .126(.043) & .176 & $+0.15$(.33) \\
+Ours               & .102(.046) & .169 & $-0.30$(.43) \\
+\bottomrule
+\end{tabular}
+\par\smallskip\footnotesize \emph{PSNR can be negative when the latent MSE
+exceeds the latent signal variance (Sec.~\ref{sec:defs}); it is a secondary
+diagnostic. B3 uses a discriminator trained within the same 200-episode budget
+and remains under-trained; its near-random score reflects that budget, not the
+ceiling of the method. The B5 row of the earlier training-split table is
+dropped (duplicate of Ours).}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{recon_vs_snr.png}
+\caption{Held-out reconstruction quality versus SNR: three-seed mean with
+$\pm1$ standard-deviation bands (E12, disjoint test split). Several curves
+overlap; the wide band of B7 reflects seed variance.}
+\label{fig:recon}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{semantic_utility_vs_snr.png}
+\caption{Held-out semantic utility versus SNR: three-seed mean with $\pm1$
+standard-deviation bands (E12). At this scale the utility is dominated by the
+reconstruction term.}
+\label{fig:utility}
+\end{figure}
+
+\begin{table}[t]
+\caption{Ours per-SNR, mean(std) over three seeds (held-out test split);
+encoder-side task metrics are reported in Table~\ref{tab:aux}.}
+\label{tab:snr}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{cccc}
+\toprule
+SNR & Recon. & Utility & PSNR \\
+\midrule
+$-5$ & .000(.000) & .139(.027) & $-3.86$(.49) \\
+$0$  & .002(.003) & .139(.027) & $-1.14$(.51) \\
+$5$  & .135(.085) & .179(.022) & $0.35$(.60) \\
+$10$ & .217(.087) & .204(.017) & $0.91$(.59) \\
+$15$ & .213(.081) & .200(.013) & $1.01$(.48) \\
+$20$ & .133(.054) & .178(.014) & $0.60$(.28) \\
+$25$ & .017(.018) & .143(.024) & $0.02$(.13) \\
+\bottomrule
+\end{tabular}
+\par\smallskip\footnotesize\emph{Entries are mean(std) over three seeds; PSNR in dB.}
+\end{table}
+
+\begin{table}[t]
+\caption{Held-out receiver ablation, mean(std) across three seeds, evaluated
+on the shared Ours checkpoint (E12, disjoint test split). A1 zeroes the CSI
+condition at inference (same configuration as B4); A2 removes the outer MPC
+(same configuration as B7, DRL-only); A3 drops the saliency gate; A4 removes
+range data consistency; A5 uses a fixed denoising step count. A7 (drop text)
+is not re-run on the held-out split and is omitted.}
+\label{tab:ablation}
+\centering
+\small
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Variant & Recon. & PSNR & Utility \\
+\midrule
+A1 noCSI          & .104(.051) & $-0.30$(.46) & .169 \\
+A2 noMPC          & .186(.124) & $+0.71$(.89) & .193 \\
+A3 noSaliency     & <<A3R>> & <<A3P>> & <<A3U>> \\
+A4 noDataConsist. & <<A4R>> & <<A4P>> & <<A4U>> \\
+A5 fixedSteps     & <<A5R>> & <<A5P>> & <<A5U>> \\
+Ours              & .102(.046) & $-0.30$(.43) & .169 \\
+\bottomrule
+\end{tabular}
+\par\smallskip\footnotesize\emph{All variants reuse the Ours backbone without
+retraining; A1 and A2 are identical in configuration to B4 and B7. PSNR
+follows the footnote of Table~\ref{tab:mean}.}
+\end{table}
+
+\textbf{What the held-out evidence shows.}
+\begin{itemize}
+\item \emph{Reconstruction is non-monotone in SNR.} Ours reaches Recon.\
+$0.000$--$0.002$ at $-5$ and $0$~dB, rises to $.135$ at $5$~dB and peaks at
+$10$--$15$~dB ($.217$, $.213$), then falls back to $.133$ at $20$~dB and
+$.017$ at $25$~dB (Table~\ref{tab:snr}). The collapse at $25$~dB coincides
+with the shortest reverse chain (5 steps at $25$~dB versus 20 at $-5$~dB) and
+the lowest keep ratio ($0.16$--$0.20$ kept coordinates); the $25$~dB arm is
+therefore sampled with an under-trained trajectory rather than reflecting the
+information available. This is a diagnostic observation, not a claim of why it
+happens: separating trajectory length from condition shift is precisely the
+Pillar-2 protocol.
+\item \emph{No conditioning benefit is reproduced on held-out data.} The
+conditioned receiver (Ours) and its no-CSI counterpart (B4, condition zeroed
+at inference on the same checkpoint) agree to within $0.002$ in Recon.\
+($.102$ vs $.104$, Holm-adjusted $p=1.0$). The within-checkpoint probe
+(condition zeroed at inference only) gives $\Delta\mathrm{Recon}=
+-0.0015$ (paired $t$ over the seven SNR strata, $p=0.87$; seed-level
+$p=0.69$) and $\Delta\mathrm{PSNR}=-0.006$~dB ($p=0.71$). The
+conditioning-gain highlight of the earlier training-split logs is therefore
+\emph{not} reproduced by the held-out three-seed campaign, and may not be
+cited.
+\item \emph{No reconstruction advantage over the autoencoder baselines.} Ours
+ties B2~SC-VAE on Recon.\ ($.102$ vs $.101$, Holm-adjusted $p=1.0$),
+Utility ($.169$ vs $.179$, $p=1.0$) and PSNR ($-0.30$ vs $-1.20$, $p=0.39$);
+it exceeds B1~DeepJSCC and B3~GAN-SC on Recon.\ but not significantly
+($p_{\mathrm{Holm}}=0.46$ and $0.21$). The only significant differences are
+against the under-trained B3: PSNR ($p_{\mathrm{Holm}}=0.0098$), Utility
+($p_{\mathrm{Holm}}=0.020$) and balanced accuracy ($p_{\mathrm{Holm}}=0.018$).
+Ours also leaves more error in both subspaces than the simple baselines:
+mean range/null-subspace MSE is $.89/0.41$ for B2 and $1.28/0.26$--$1.54/0.34$
+for B1 and B3, against $3.44/1.91$ for Ours (per-seed CSVs of E12). A benefit
+on the null subspace is not supported at this scale.
+\item \emph{Allocation variants do differ on held-out data, contrary to the
+training-split logs.} Resource totals differ across the variants, and
+held-out Recon.\ orders with them: B7~DRL-only (power $22.3$, bandwidth
+$6.1$, compute $30.6$) reaches $.186$ and PSNR $+0.71$~dB; B8~MPC-only
+($9.0/3.3/16.7$) reaches $.126$ and $+0.15$~dB; Ours ($7.4/2.1/10.3$)
+reaches $.102$ and $-0.30$~dB; B6~Greedy ($4.5/1.7/8.3$) reaches $.084$ and
+$-0.58$~dB. With three seeds none of these differences is significant after
+Holm correction ($p_{\mathrm{Holm}}=1.0$ for B6/B7/B8 against Ours), so the
+allocator comparison is inconclusive rather than negative in the strict
+sense: the earlier claim that the variants leave reconstruction unchanged is
+superseded. What survives is the structural finding of the D0 audit
+(Sec.~\ref{sec:p3}) that the policy's sampled keep mask never enters the
+forward path; an equal-resource comparison is required before any allocation
+claim is attempted.
+\item \emph{Task response remains near chance.} Across methods accuracy is
+$.197$--$.212$, balanced accuracy $.16$--$.24$, macro-F1 $.02$--$.065$; the
+task head is an encoder-side auxiliary diagnostic (Appendix~\ref{app:aux}),
+not part of the three pillars, and no semantic-task claim is made.
+\item \emph{Metric consistency.} Recon.\ and latent PSNR now agree in sign and
+ordering on held-out data (Table~\ref{tab:mean}); PSNR is negative only where
+Recon.\ is near zero, as expected from the shared latent-space definition
+(Sec.~\ref{sec:defs}).
+\end{itemize}

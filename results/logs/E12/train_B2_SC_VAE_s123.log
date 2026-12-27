@@ -1,0 +1,10 @@
+[train] seed=123 ep=0 reward=-175.433 acc=0.109 recon=0.000 task=2.313 actor=-0.054 critic=66.616 entropy=18.292 clip=0.430
+[train] seed=123 ep=20 reward=-151.157 acc=0.686 recon=0.272 task=0.594 actor=-0.032 critic=14.051 entropy=18.541 clip=0.245
+[train] seed=123 ep=40 reward=-147.310 acc=0.781 recon=0.307 task=0.326 actor=-0.046 critic=1.143 entropy=17.336 clip=0.275
+[train] seed=123 ep=60 reward=-146.208 acc=0.821 recon=0.288 task=0.223 actor=-0.056 critic=0.103 entropy=17.601 clip=0.350
+[train] seed=123 ep=80 reward=-145.991 acc=0.839 recon=0.260 task=0.194 actor=-0.040 critic=0.036 entropy=17.067 clip=0.280
+[train] seed=123 ep=100 reward=-145.479 acc=0.860 recon=0.245 task=0.150 actor=-0.040 critic=0.035 entropy=16.264 clip=0.270
+[train] seed=123 ep=120 reward=-146.156 acc=0.853 recon=0.215 task=0.159 actor=-0.034 critic=0.035 entropy=15.411 clip=0.205
+[train] seed=123 ep=140 reward=-146.352 acc=0.865 recon=0.176 task=0.134 actor=-0.044 critic=0.035 entropy=15.105 clip=0.195
+[train] seed=123 ep=160 reward=-146.513 acc=0.880 recon=0.129 task=0.093 actor=-0.046 critic=0.029 entropy=15.898 clip=0.245
+[train] seed=123 ep=180 reward=-146.935 acc=0.877 recon=0.109 task=0.099 actor=-0.054 critic=0.039 entropy=17.396 clip=0.205

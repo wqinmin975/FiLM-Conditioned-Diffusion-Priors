@@ -1,0 +1,3 @@
+[train] seed=42 ep=0 reward=-139.669 acc=0.130 recon=0.000 task=2.209 actor=-0.070 critic=36.396 entropy=15.680 clip=0.515
+[train] seed=42 ep=1 reward=-134.975 acc=0.346 recon=0.000 task=1.837 actor=-0.010 critic=31.377 entropy=16.373 clip=0.405
+[train] seed=42 ep=2 reward=-132.390 acc=0.485 recon=0.000 task=1.420 actor=-0.040 critic=33.026 entropy=16.682 clip=0.310

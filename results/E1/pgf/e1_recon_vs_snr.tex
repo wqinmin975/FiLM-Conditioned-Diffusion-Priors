@@ -1,0 +1,27 @@
+\begin{tikzpicture}
+  \begin{axis}[
+    width=0.85\linewidth, height=6cm,
+    xlabel={SNR (dB)}, ylabel={Reconstruction Quality ↑},
+    grid=major, legend pos=north west,
+    mark=circle, line width=0.8pt,
+  ]
+    \addplot coordinates {(-5.0,0.0000) (0.0,0.0007) (5.0,0.3357) (10.0,0.5200) (15.0,0.5975) (20.0,0.6264) (25.0,0.6320)};
+    \legend{B1_DeepJSCC}
+    \addplot coordinates {(-5.0,0.0000) (0.0,0.0140) (5.0,0.4058) (10.0,0.5895) (15.0,0.6618) (20.0,0.6871) (25.0,0.6905)};
+    \legend{B2_SC_VAE}
+    \addplot coordinates {(-5.0,0.0000) (0.0,0.0000) (5.0,0.0612) (10.0,0.1963) (15.0,0.2628) (20.0,0.2842) (25.0,0.2841)};
+    \legend{B3_GAN_SC}
+    \addplot coordinates {(-5.0,0.1248) (0.0,0.3034) (5.0,0.4193) (10.0,0.5016) (15.0,0.5250) (20.0,0.5183) (25.0,0.4538)};
+    \legend{B4_DM_DeepJSCC_noCSI}
+    \addplot coordinates {(-5.0,0.4138) (0.0,0.5481) (5.0,0.6034) (10.0,0.6287) (15.0,0.6389) (20.0,0.6418) (25.0,0.6410)};
+    \legend{B5_FALCON}
+    \addplot coordinates {(-5.0,0.4149) (0.0,0.5481) (5.0,0.6040) (10.0,0.6286) (15.0,0.6392) (20.0,0.6426) (25.0,0.6410)};
+    \legend{B6_Greedy}
+    \addplot coordinates {(-5.0,0.4136) (0.0,0.5479) (5.0,0.6032) (10.0,0.6286) (15.0,0.6388) (20.0,0.6417) (25.0,0.6409)};
+    \legend{B7_DRL_only}
+    \addplot coordinates {(-5.0,0.4149) (0.0,0.5480) (5.0,0.6040) (10.0,0.6286) (15.0,0.6392) (20.0,0.6426) (25.0,0.6410)};
+    \legend{B8_MPC_only}
+    \addplot coordinates {(-5.0,0.4137) (0.0,0.5480) (5.0,0.6033) (10.0,0.6286) (15.0,0.6388) (20.0,0.6417) (25.0,0.6410)};
+    \legend{Ours}
+  \end{axis}
+\end{tikzpicture}

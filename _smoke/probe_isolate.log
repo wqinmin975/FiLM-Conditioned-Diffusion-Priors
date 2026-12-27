@@ -1,0 +1,10 @@
+num_classes: 10 multilabel: False
+step   0  acc_z=0.000  acc_hat=0.016  loss_z=2.336  loss_hat=2.529
+step  25  acc_z=0.703  acc_hat=0.562  loss_z=1.075  loss_hat=1.900
+step  50  acc_z=0.672  acc_hat=0.625  loss_z=1.300  loss_hat=1.582
+step  75  acc_z=0.594  acc_hat=0.516  loss_z=1.248  loss_hat=1.619
+step 100  acc_z=0.672  acc_hat=0.547  loss_z=1.070  loss_hat=1.324
+step 125  acc_z=0.578  acc_hat=0.500  loss_z=1.239  loss_hat=1.561
+step 150  acc_z=0.641  acc_hat=0.656  loss_z=0.994  loss_hat=1.131
+step 175  acc_z=0.703  acc_hat=0.656  loss_z=0.933  loss_hat=1.104
+step 199  acc_z=0.734  acc_hat=0.688  loss_z=0.969  loss_hat=1.170
